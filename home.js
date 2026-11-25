@@ -66,6 +66,7 @@ function homeSaudacao(){
 }
 
 /* ---------- tarefas de todos os quadros, com responsável ---------- */
+function homeSoSocial(){ return typeof portalSoSocial === 'function' && portalSoSocial(); }
 function homeNomesResp(t){ var rs = t.resps || (t.resp ? [t.resp] : []); return rs.map(ckNomeUsuario).filter(Boolean).join(', ') || 'sem responsável'; }
 function homeDoDia(data){
   var r = ckResp(), out = [];
@@ -121,7 +122,8 @@ function vHome(){
   (semResp ? '<div class="note">Defina quem cuida de cada frente (tráfego e social media) para cada pessoa ver só as suas tarefas. ' +
     '<button class="btn btn-s btn-p" style="margin-left:6px" onclick="mCkResponsaveis()">Definir responsáveis</button></div>' : '') +
 
-  '<div class="hm-g' + ((HOME.modo || 'dia') === 'semana' ? ' hm-g1' : '') + '">' + homeTarefasHTML(ag, hoje) + homeAlertasHTML(baixas, erros, uv) + '</div>';
+  /* quem cuida só de social media (ver portalSoSocial, em portal.js) não vê os alertas de saldo */
+  '<div class="hm-g' + ((HOME.modo || 'dia') === 'semana' || homeSoSocial() ? ' hm-g1' : '') + '">' + homeTarefasHTML(ag, hoje) + (homeSoSocial() ? '' : homeAlertasHTML(baixas, erros, uv)) + '</div>';
 }
 
 /* ---------- dia escolhido e semana (padrão: hoje, como sempre foi) ---------- */
@@ -220,7 +222,7 @@ function homeTarefasHTML(ag, hoje){
       (modo === 'dia' ? '<span class="pill ' + (!agDia.hoje.length ? 'p-off' : (feitasHoje === agDia.hoje.length ? 'p-on' : 'p-av')) + '">' + feitasHoje + ' de ' + agDia.hoje.length + (hojeSel ? ' hoje' : '') + '</span>' : '') + '</div></div>' +
     homeFaixaHTML(hoje) + corpo +
     '<div class="hm-f"><span class="sub" style="margin:0">' + (ag.atrasadas.length ? ag.atrasadas.length + ' atrasada(s) dos últimos ' + HOME_ATRASO_DIAS + ' dias' : 'Nada atrasado') + '</span>' +
-      '<span class="flx" style="gap:6px"><button class="btn btn-s" onclick="go(\'trafego\')">Tráfego →</button><button class="btn btn-s" onclick="go(\'tarefas\')">Social media →</button><button class="btn btn-s" onclick="go(\'rel\')">Relatórios →</button></span></div>' +
+      '<span class="flx" style="gap:6px">' + (homeSoSocial() ? '' : '<button class="btn btn-s" onclick="go(\'trafego\')">Tráfego →</button>') + '<button class="btn btn-s" onclick="go(\'tarefas\')">Social media →</button>' + (homeSoSocial() ? '' : '<button class="btn btn-s" onclick="go(\'rel\')">Relatórios →</button>') + '</span></div>' +
     '</div>';
 }
 

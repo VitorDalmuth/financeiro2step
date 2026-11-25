@@ -563,17 +563,25 @@ var MODULOS = [
 ];
 var MOD_ABERTO = 'fin';
 
+/* quem cuida só de social media (responsável da frente, sem ser admin nem cuidar do tráfego;
+   ver portalSoSocial em portal.js) não vê Comercial, Rastreio nem estas telas do Operacional */
+var SO_SOCIAL_OCULTA = { modulos: ['com', 'ras'], telas: ['reg', 'saldo', 'rel', 'trafego'] };
+function soSocial(){ return typeof portalSoSocial === 'function' && portalSoSocial(); }
+function telasVisiveis(m){
+  if(!soSocial()) return m.telas;
+  return m.telas.filter(function(t){ return SO_SOCIAL_OCULTA.telas.indexOf(t.v) < 0; });
+}
 function modulosVisiveis(){
-  return MODULOS.filter(function(m){ return !m.papeis || m.papeis.indexOf(PAPEL) > -1; });
+  return MODULOS.filter(function(m){ return (!m.papeis || m.papeis.indexOf(PAPEL) > -1) && !(soSocial() && SO_SOCIAL_OCULTA.modulos.indexOf(m.id) > -1) && telasVisiveis(m).length; });
 }
 function podeVer(v){
   return modulosVisiveis().some(function(m){
-    return m.telas.some(function(t){ return t.v === v; });
+    return telasVisiveis(m).some(function(t){ return t.v === v; });
   });
 }
 function primeiraTela(){
   var m = modulosVisiveis()[0];
-  return m ? m.telas[0].v : '';
+  return m ? telasVisiveis(m)[0].v : '';
 }
 function moduloDe(v){
   for(var i = 0; i < MODULOS.length; i++)
@@ -602,20 +610,20 @@ function abreModulo(id){
   if(!m) return;
   if(MOD_ABERTO === id && moduloDe(VIEW).id === id){ MOD_ABERTO = ''; renderNav(); return; }
   MOD_ABERTO = id;
-  if(moduloDe(VIEW).id !== id) go(m.telas[0].v); else renderNav();
+  if(moduloDe(VIEW).id !== id) go(telasVisiveis(m)[0].v); else renderNav();
 }
 function renderNav(){
   var atualMod = moduloDe(VIEW).id;
   $('navList').innerHTML = modulosVisiveis().map(function(m){
     var aberto = MOD_ABERTO === m.id;
-    var soma = m.telas.reduce(function(a, t){ return a + contaBadge(t); }, 0);
+    var soma = telasVisiveis(m).reduce(function(a, t){ return a + contaBadge(t); }, 0);
     var cab = '<button class="nv-m ' + (aberto ? 'open' : '') + '" onclick="abreModulo(\'' + m.id + '\')">' +
       '<i class="nv-sq" style="background:' + m.cor + (aberto || atualMod === m.id ? '' : ';opacity:.35') + '">' + m.sigla + '</i>' +
       m.nome +
       (!aberto && soma ? '<span class="nv-badge">' + soma + '</span>' : '') +
       '<i class="nv-ch">▼</i></button>';
     if(!aberto) return cab;
-    return cab + '<div class="nv-sub">' + m.telas.map(function(t){
+    return cab + '<div class="nv-sub">' + telasVisiveis(m).map(function(t){
       var b = contaBadge(t);
       return '<button class="nv-i ' + (VIEW === t.v ? 'on' : '') + '" onclick="go(\'' + t.v + '\')">' +
         '<i class="nv-d"></i>' + t.n + (b ? '<span class="nv-badge">' + b + '</span>' : '') + '</button>';

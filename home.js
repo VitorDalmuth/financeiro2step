@@ -66,11 +66,12 @@ function homeSaudacao(){
 }
 
 /* ---------- tarefas de todos os quadros, com responsável ---------- */
+function homeNomesResp(t){ var rs = t.resps || (t.resp ? [t.resp] : []); return rs.map(ckNomeUsuario).filter(Boolean).join(', ') || 'sem responsável'; }
 function homeDoDia(data){
   var r = ckResp(), out = [];
   ['social', 'trafego', 'pessoal'].forEach(function(q){
     /* tarefa com responsável próprio vai para ele; senão, para o responsável da frente */
-    tarDoDia(data, q).forEach(function(t){ out.push(Object.assign({}, t, { q: q, data: data, resp: t.resp || (q === 'pessoal' ? '' : r[q] || '') })); });
+    tarDoDia(data, q).forEach(function(t){ out.push(Object.assign({}, t, { q: q, data: data, resp: t.resp || (q === 'pessoal' ? '' : r[q] || ''), resps: t.resp ? [t.resp] : (q === 'pessoal' ? [] : ckRespLista(q)) })); });
   });
   return out;
 }
@@ -78,7 +79,8 @@ function homeVisivel(t){
   if(HOME.agenda === 'todos') return true;
   var alvo = HOME.agenda === 'eu' ? chaveEmail(EMAIL) : HOME.agenda;
   /* sem responsável definido: aparece para os administradores na própria agenda */
-  return t.resp ? t.resp === alvo : (HOME.agenda === 'eu' && euSouAdmin());
+  var rs = t.resps || (t.resp ? [t.resp] : []);
+  return rs.length ? rs.indexOf(alvo) > -1 : (HOME.agenda === 'eu' && euSouAdmin());
 }
 function homeAgenda(){
   var hoje = tarHoje(), lista = homeDoDia(hoje).filter(homeVisivel);
@@ -157,7 +159,7 @@ function homeSemanaHTML(hoje){
       (ts.length ? ts.map(function(t){
         return '<div class="hm-wt' + (t.feita ? ' ok' : '') + '">' +
           '<button class="tar-ck" aria-label="' + (t.feita ? 'Desmarcar' : 'Marcar como feita') + '" onclick="homeMarca(\'' + t.q + '\',\'' + t.data + '\',\'' + esc(t.chave) + '\',' + (t.feita ? 'false' : 'true') + ',' + !!(t.feita && t.feita.auto) + ')">✓</button>' +
-          '<div style="min-width:0"><div class="hm-wt-t">' + esc(t.titulo) + '</div><div class="hm-wt-c">' + esc(t.cliente) + ' · ' + HOME_ORIGEM[t.q] + (HOME.agenda === 'todos' ? ' · ' + esc(t.resp ? ckNomeUsuario(t.resp) : 'sem responsável') : '') + '</div>' +
+          '<div style="min-width:0"><div class="hm-wt-t">' + esc(t.titulo) + '</div><div class="hm-wt-c">' + esc(t.cliente) + ' · ' + HOME_ORIGEM[t.q] + (HOME.agenda === 'todos' ? ' · ' + esc(homeNomesResp(t)) : '') + '</div>' +
           (TAR_Q[t.q] && !t.feita ? '<button class="hm-mv" onclick="mHomeMover(\'' + t.q + '\',\'' + t.data + '\',\'' + esc(t.chave) + '\')">mover ›</button>' : '') + '</div></div>';
       }).join('') : '<div class="hm-wt-v">sem tarefas</div>') + '</div>';
   }
@@ -199,7 +201,7 @@ function homeTarefasHTML(ag, hoje){
           '<div style="min-width:0"><div class="tar-tt">' + esc(t.titulo) + '</div>' +
             '<div class="hm-tags"><span class="hm-tag">' + HOME_ORIGEM[t.q] + '</span>' +
               (at ? '<span class="hm-tag at">Atrasado · ' + esc(tarDiaLabel(t.data).replace(/-feira/, '')) + '</span>' : '') +
-              (HOME.agenda === 'todos' ? '<span class="hm-tag">' + esc(t.resp ? ckNomeUsuario(t.resp) : 'sem responsável') + '</span>' : '') + '</div>' +
+              (HOME.agenda === 'todos' ? '<span class="hm-tag">' + esc(homeNomesResp(t)) + '</span>' : '') + '</div>' +
             (t.feita ? '<div class="sub">' + (t.feita.auto ? 'marcada pelo download' : 'feita às ' + hora + (t.feita.por ? ' · ' + esc(String(t.feita.por).split('@')[0]) : '')) + '</div>' : '') +
           '</div>' + (podeMover || podeTirar ? '<div class="tar-ac">' +
             (podeMover ? '<button class="btn btn-s" onclick="mHomeMover(\'' + t.q + '\',\'' + t.data + '\',\'' + esc(t.chave) + '\')">Mover</button>' : '') +

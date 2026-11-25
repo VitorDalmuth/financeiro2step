@@ -90,8 +90,14 @@ function tarefasDoDia(data, dados, clientes, comRotinas){
     return String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
   });
 }
-function doDiaQuadro(data, dados, D, comRotinas, q, respPadrao){
-  return tarefasDoDia(data, dados, D.clientes, comRotinas).map(function(t){ return Object.assign(t, { q: q, data: data, resp: t.resp || (q === 'pessoal' ? '' : (respPadrao || '')) }); });
+/* pessoas de uma frente: a principal (responsaveis.<frente>) e as demais (responsaveis.mais.<frente>) */
+function listaDe(x){ return Array.isArray(x) ? x : (x && typeof x === 'object' ? Object.keys(x).map(function(k){ return x[k]; }) : (x ? [x] : [])); }
+function respsDe(D, f){ var l = [D.resp[f] || ''].concat(listaDe((D.resp.mais || {})[f])); return l.filter(function(k, i){ return k && l.indexOf(k) === i; }); }
+function doDiaQuadro(data, dados, D, comRotinas, q, resps){
+  resps = resps || [];
+  return tarefasDoDia(data, dados, D.clientes, comRotinas).map(function(t){
+    return Object.assign(t, { q: q, data: data, resp: t.resp || (q === 'pessoal' ? '' : (resps[0] || '')), resps: t.resp ? [t.resp] : (q === 'pessoal' ? [] : resps) });
+  });
 }
 function plats(c){
   var cs = Object.keys(c.contas || {}).map(function(k){ return c.contas[k]; }).filter(Boolean);
@@ -116,12 +122,12 @@ function rotinaDoDia(data, D){
 }
 function doDia(data, D){
   return [].concat(
-    doDiaQuadro(data, D.social, D, true, 'social', D.resp.social),
-    doDiaQuadro(data, D.trafego, D, false, 'trafego', D.resp.trafego),
-    doDiaQuadro(data, D.pessoal, D, false, 'pessoal', ''));
+    doDiaQuadro(data, D.social, D, true, 'social', respsDe(D, 'social')),
+    doDiaQuadro(data, D.trafego, D, false, 'trafego', respsDe(D, 'trafego')),
+    doDiaQuadro(data, D.pessoal, D, false, 'pessoal', []));
   /* a rotina de segunda dos relatórios (rotinaDoDia) saiu da agenda, igual à Home */
 }
-function visivel(t, chave, admin){ return t.resp ? t.resp === chave : admin; }
+function visivel(t, chave, admin){ var rs = t.resps || (t.resp ? [t.resp] : []); return rs.length ? rs.indexOf(chave) > -1 : admin; }
 function agendaDe(D, chave, hoje){
   var admin = ((D.usuarios[chave] || {}).papel === 'admin');
   var lista = doDia(hoje, D).filter(function(t){ return visivel(t, chave, admin); }), atras = [];

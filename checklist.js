@@ -53,6 +53,12 @@ function ckLiga(){
   }, function(){});
 }
 function ckResp(){ return ((tarD('social').config || {}).responsaveis) || {}; }
+/* todas as pessoas de uma frente: a principal (responsaveis.<frente>, como sempre foi) e as demais (responsaveis.mais.<frente>) */
+function ckRespLista(f){
+  var r = ckResp(), m = (r.mais || {})[f], extra = Array.isArray(m) ? m : (m ? Object.keys(m).map(function(k){ return m[k]; }) : []);
+  var l = [r[f] || ''].concat(extra);
+  return l.filter(function(k, i){ return k && l.indexOf(k) === i; });
+}
 function ckUsuarios(){
   return Object.keys(S.usuarios || {}).map(function(k){ var u = S.usuarios[k] || {}; return { k: k, nome: u.nome || String(u.email || k).split('@')[0], papel: u.papel }; })
     .sort(function(a, b){ return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
@@ -397,15 +403,30 @@ function mCkResponsaveis(){
       us.map(function(u){ return '<option value="' + esc(u.k) + '"' + (u.k === v ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>';
   }
   var clis = ckClientesRotina().sort(function(a, b){ return relNome(a).localeCompare(relNome(b), 'pt-BR'); });
+  /* uma caixa por pessoa: pode marcar mais de uma por frente */
+  function marca(f){
+    var on = ckRespLista(f);
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap">' + us.map(function(u){
+      var ok = on.indexOf(u.k) > -1;
+      return '<label class="chk' + (ok ? ' on' : '') + '"><input type="checkbox" data-fr="' + esc(f) + '" data-k="' + esc(u.k) + '"' + (ok ? ' checked' : '') + ' onchange="this.parentNode.classList.toggle(\'on\',this.checked)">' + esc(u.nome) + '</label>';
+    }).join('') + '</div>';
+  }
   modal('Responsáveis',
-    '<div class="hint" style="margin:0 0 14px">Quem cuida de cada frente. As tarefas aparecem na agenda dessa pessoa, na Home.</div>' +
-    CK_FRENTES.map(function(f){ return '<div class="fg"><label class="fl">' + f[1] + '</label>' + sel('ck_r_' + f[0], r[f[0]] || '') + '</div>'; }).join('') +
+    '<div class="hint" style="margin:0 0 14px">Quem cuida de cada frente. Pode marcar mais de uma pessoa: as tarefas da frente aparecem na agenda de todas, na Home, e nos avisos do WhatsApp de cada uma.</div>' +
+    CK_FRENTES.map(function(f){ return '<div class="fg"><label class="fl">' + f[1] + '</label>' + marca(f[0]) + '</div>'; }).join('') +
     '',
     '<button class="btn" onclick="fecha()">Cancelar</button><button class="btn btn-p" onclick="ckSalvaResponsaveis()">Salvar</button>', true);
 }
 function ckSalvaResponsaveis(){
   var r = Object.assign({}, ckResp());
-  CK_FRENTES.forEach(function(f){ r[f[0]] = $('ck_r_' + f[0]).value; });
+  CK_FRENTES.forEach(function(f){
+    var ks = [].map.call(document.querySelectorAll('input[data-fr="' + f[0] + '"]:checked'), function(b){ return b.dataset.k; });
+    /* a principal continua no campo de sempre; as demais vão para "mais" */
+    var princ = ks.indexOf(r[f[0]]) > -1 ? r[f[0]] : (ks[0] || '');
+    r[f[0]] = princ;
+    r.mais = r.mais || {};
+    r.mais[f[0]] = ks.filter(function(k){ return k !== princ; });
+  });
   /* a rotina começa no dia em que os responsáveis foram definidos: sem atrasadas antigas */
   if(!r.inicioRotina) r.inicioRotina = tarHoje();
   var D = tarD('social'); D.config = D.config || {}; D.config.responsaveis = r;

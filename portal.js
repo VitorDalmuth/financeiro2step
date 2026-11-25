@@ -89,9 +89,9 @@ function setLink(clienteId, lk){
 /* quem cuida da frente de social media (Responsáveis, na Home) e não é administrador
    nem cuida também do tráfego só vê os clientes com Social media marcado no cadastro */
 function portalSoSocial(){
-  if(typeof euSouAdmin !== 'function' || euSouAdmin() || typeof ckResp !== 'function') return false;
-  var r = ckResp(), eu = chaveEmail(EMAIL || '');
-  return !!eu && r.social === eu && r.trafego !== eu;
+  if(typeof euSouAdmin !== 'function' || euSouAdmin() || typeof ckRespLista !== 'function') return false;
+  var eu = chaveEmail(EMAIL || '');
+  return !!eu && ckRespLista('social').indexOf(eu) > -1 && ckRespLista('trafego').indexOf(eu) < 0;
 }
 function portalClienteVisivel(c){ return !portalSoSocial() || !!c.socialMedia; }
 function clientesPortal(){

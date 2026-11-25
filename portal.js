@@ -86,8 +86,16 @@ function setLink(clienteId, lk){
   save('portais/' + clienteId + '/' + lk.id, lk);
 }
 /* clientes ativos hoje: inclui quem esta em aviso previo, que ainda e atendido */
+/* quem cuida da frente de social media (Responsáveis, na Home) e não é administrador
+   nem cuida também do tráfego só vê os clientes com Social media marcado no cadastro */
+function portalSoSocial(){
+  if(typeof euSouAdmin !== 'function' || euSouAdmin() || typeof ckResp !== 'function') return false;
+  var r = ckResp(), eu = chaveEmail(EMAIL || '');
+  return !!eu && r.social === eu && r.trafego !== eu;
+}
+function portalClienteVisivel(c){ return !portalSoSocial() || !!c.socialMedia; }
 function clientesPortal(){
-  return listaClientes().filter(ativoHoje).sort(function(a, b){
+  return listaClientes().filter(ativoHoje).filter(portalClienteVisivel).sort(function(a, b){
     return String(a.nome).localeCompare(String(b.nome), 'pt-BR');
   });
 }
@@ -157,6 +165,8 @@ function pOcultos(){ PORTAL_OCULTOS = !PORTAL_OCULTOS; render(); }
 
 function vPortal(){
   refLiga();
+  if(typeof tarLiga === 'function') tarLiga('social');   /* responsáveis das frentes (ver portalSoSocial) */
+  if(PORTAL_SEL && S.clientes[PORTAL_SEL] && !portalClienteVisivel(S.clientes[PORTAL_SEL])) PORTAL_SEL = '';
   if(PORTAL_SEL && S.clientes[PORTAL_SEL]) return vPortalCliente(S.clientes[PORTAL_SEL]);
   if(PORTAL_AREA === 'cli') return vPortalLista();
   if(PORTAL_AREA === 'ref') return refPasta() ? vRefPasta(refPasta()) : vRefLista();
@@ -311,7 +321,7 @@ function vPortalLista(){
 
   return '' +
   '<button class="bk" onclick="pArea(\'\')">← Mídias</button>' +
-  '<div class="hd"><div><h1>Mídias dos clientes</h1><p>' + clientesPortal().length + ' clientes ativos · ' + totalLinks + ' links guardados</p></div>' +
+  '<div class="hd"><div><h1>Mídias dos clientes</h1><p>' + clientesPortal().length + (portalSoSocial() ? ' clientes de social media · ' : ' clientes ativos · ') + totalLinks + ' links guardados</p></div>' +
   '<div class="hd-act"><input class="sr" placeholder="Buscar cliente, tipo ou link" value="' + esc(PORTAL_BUSCA) + '" oninput="pBusca(this.value)"></div></div>' +
 
   (semNada.length && !q ? '<div class="note">' + semNada.length + ' cliente(s) ainda sem nenhum link: ' +

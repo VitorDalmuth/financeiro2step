@@ -68,11 +68,24 @@ function favicon(u){
 }
 
 /* ---------- dados ---------- */
+/* quando o link entrou: criadoISO (data e hora, links novos) ou criadoEm (só o dia, links antigos) */
+function pQuandoISO(l){ return String(l.criadoISO || l.criadoEm || ''); }
+function pQuandoTexto(l){
+  if(l.criadoISO){
+    var h = new Date(l.criadoISO);   /* no fuso de quem está vendo */
+    if(!isNaN(h)) return p2(h.getDate()) + '/' + p2(h.getMonth() + 1) + '/' + h.getFullYear() + ' às ' + p2(h.getHours()) + ':' + p2(h.getMinutes());
+  }
+  var s = String(l.criadoEm || ''); if(!s) return '';
+  return s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
+}
 function linksDe(clienteId){
   var o = S.portais[clienteId] || {};
+  /* visíveis primeiro; dentro de cada grupo, do mais novo ao mais antigo (sem data vai para o fim) */
   return Object.keys(o).map(function(k){ return o[k]; })
     .sort(function(a, b){
       if(!!a.oculto !== !!b.oculto) return a.oculto ? 1 : -1;
+      var qa = pQuandoISO(a), qb = pQuandoISO(b);
+      if(qa !== qb) return qa > qb ? -1 : 1;
       return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
     });
 }
@@ -351,7 +364,7 @@ function linhaLink(l){
         '<div class="lk-n">' + esc(l.nome || 'Sem nome') +
           '<span class="pill p-off" style="color:' + t.cor + '">' + esc(l.tipo || 'Outro') + '</span>' +
           (l.oculto ? '<span class="pill p-off">oculto</span>' : '') + '</div>' +
-        '<div class="lk-u">' + esc(dominio(l.url)) + '</div>' +
+        '<div class="lk-u">' + esc(dominio(l.url)) + (pQuandoTexto(l) ? ' · adicionado em ' + pQuandoTexto(l) : '') + '</div>' +
         (l.obs ? '<div class="lk-o">' + esc(l.obs) + '</div>' : '') +
       '</div>' +
       '<div class="lk-a">' +
@@ -376,7 +389,7 @@ function vPortalClienteHTML(c, lista, ocultos, linhas){
 
   '<div class="tw">' + (lista.length ?
     '<div class="tw-hd"><div class="tw-t">' + lista.length + (lista.length === 1 ? ' link' : ' links') + '</div>' +
-    '<span style="font-size:11.5px;color:var(--mute)">Clique na seta para abrir em nova aba</span></div>' + linhas
+    '<span style="font-size:11.5px;color:var(--mute)">Do mais novo ao mais antigo · clique na seta para abrir em nova aba</span></div>' + linhas
     : '<div class="empty"><b>' + (ocultos ? 'Nenhum link visível' : 'Nenhum link ainda') + '</b>' +
       (ocultos ? 'Este cliente tem ' + ocultos + ' link(s) oculto(s). Use o botão acima para vê-los.'
                : 'Adicione o drive, o site, a conta de anúncio — o que fizer sentido para este cliente.') + '</div>') +
@@ -453,8 +466,10 @@ function pSalvar(id){
     tipo: tipo,
     obs: $('l_obs').value.trim(),
     oculto: $('l_oc').checked,
-    criadoEm: (id && pLinks()[id] || {}).criadoEm || hoje()
+    criadoEm: (id && pLinks()[id] || {}).criadoEm || hoje(),
+    criadoISO: (id && pLinks()[id] || {}).criadoISO || (id ? null : new Date().toISOString())
   };
+  if(!lk.criadoISO) delete lk.criadoISO;   /* link antigo editado: continua só com o dia */
   pGrava(lk);
   fecha();
   render();

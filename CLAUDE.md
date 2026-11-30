@@ -48,7 +48,9 @@ Realtime Database com raiz `2step_financeiro`, Storage para o calendário).
   CRON_SECRET). O agendador externo chama `/api/meta-saldo?acao=cron` de hora em
   hora: saldo, relatórios, tarefas dos quadros e agenda pessoal (`_agenda-core.js`).
 - WhatsApp do app (alertas de saldo, tarefas, avisos da agenda) sai pela Z-API
-  (`enviaWhats` em `api/_meta-core.js`). O Rastreio usa o motor, não a Z-API.
+  (`enviaWhats` em `api/_meta-core.js`). O Rastreio usa o motor, não a Z-API;
+  a exceção é o aviso de número desconectado: o motor chama
+  `api/rastreio-alerta.js`, que manda pela Z-API no grupo dos alertas de saldo.
 
 ## Testar localmente
 

@@ -65,6 +65,7 @@ var RAS_WEBHOOK_EVENTOS = [['lead.criado', 'Nova conversa'], ['lead.origem', 'Or
   '.ras-big{display:flex;align-items:center;gap:14px;padding:16px}.ras-big .ic{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}' +
   '.ras-big .v{font-family:var(--mono);font-size:24px;font-weight:700;line-height:1.1}.ras-big .l{font-size:11.5px;color:var(--mute)}' +
   '.ras-filt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.ras-filt .fi{width:auto}' +
+  '.ras-in-1 td{background:rgba(124,92,255,.04)}.ras-in-2 td{background:rgba(124,92,255,.08);font-size:12.5px}' +
   '.ras-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}' +
   '.ras-kpi{background:var(--slab2);border:1px solid var(--line);border-radius:9px;padding:12px 14px}.ras-kpi .l{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;font-weight:600;display:flex;align-items:center;gap:6px}' +
   '.ras-kpi .v{font-family:var(--mono);font-size:22px;font-weight:700;margin-top:6px}.ras-kpi .s{font-size:11px;color:var(--mute);margin-top:3px}' +
@@ -460,14 +461,47 @@ function vRasGoogle(){
 /* ================= INSPETOR DE CAMPANHAS (parcial) ================= */
 function vRasCampanhas(){
   var c = rasClienteAtual(); if(!c) return rasSemCliente('Inspetor de Campanhas');
-  var h = rasTopo('Inspetor de Campanhas', '<button class="btn btn-s" onclick="rasApi(\'POST\',\'/api/anuncios/atualizar\').then(function(j){toast((j.ok||0)+\' anúncios atualizados\',\'ok\');rasRecarrega(\'d:an\')}).catch(function(e){toast(e.message,\'err\')})">Atualizar nomes</button>');
-  var r = rasDados('d:an:' + c.id, '/api/anuncios?cliente_id=' + c.id);
+  if(!RAS.de){ var h0 = new Date(), d0 = new Date(); d0.setDate(h0.getDate() - 29); RAS.de = rasDataISO(d0); RAS.ate = rasDataISO(h0); }
+  RAS.inspAb = RAS.inspAb || {};
+  var h = rasTopo('Inspetor de Campanhas', '<button class="btn btn-s" onclick="rasApi(\'POST\',\'/api/anuncios/atualizar\').then(function(j){toast((j.ok||0)+\' anúncios atualizados\',\'ok\');rasLimpa(\'d:insp\');render()}).catch(function(e){toast(e.message,\'err\')})">Atualizar nomes</button>');
+  h += '<div class="ras-filt"><span class="sub">Conversas iniciadas de</span><input type="date" class="fi" value="' + RAS.de + '" onchange="RAS.de=this.value;render()"><span class="sub">até</span><input type="date" class="fi" value="' + RAS.ate + '" onchange="RAS.ate=this.value;render()">' +
+    '<div class="seg"><button onclick="rasPreset(7)">7 dias</button><button onclick="rasPreset(30)">30 dias</button><button onclick="rasPreset(90)">90 dias</button></div></div>';
+  var r = rasDados('d:insp:' + c.id + ':' + RAS.de + ':' + RAS.ate, '/api/inspetor?cliente_id=' + c.id + '&de=' + RAS.de + '&ate=' + RAS.ate);
   if(!r) return h + rasCarregando(); if(r.erro) return h + rasErro(r);
-  var its = r.dados.itens || [];
-  h += '<div class="note">Versão inicial: mostra as conversas por campanha, conjunto e anúncio da Meta. Gasto, alcance, CTR e custo por lead entram na fase 2, com a leitura de desempenho da conta de anúncios.</div>';
-  return h + '<div class="tw"><div class="tsc"><table><thead><tr><th>Campanha</th><th>Conjunto</th><th>Anúncio</th><th>Conta</th><th class="tr">Conversas</th></tr></thead><tbody>' +
-    (its.map(function(a){ return '<tr><td>' + esc(a.campanha || (a.erro ? '— sem acesso à conta de anúncios' : '—')) + '</td><td>' + esc(a.conjunto || '—') + '</td><td>' + esc(a.nome || a.anuncio_id) + '</td><td>' + esc(a.conta || '—') + '</td><td class="tr mono">' + a.leads + '</td></tr>'; }).join('') || '<tr><td colspan="5"><div class="empty"><b>Nenhum anúncio ainda</b>Aparece aqui quando chegarem conversas vindas de anúncios Click-to-WhatsApp.</div></td></tr>') + '</tbody></table></div></div>';
+  var d = r.dados, et = d.etapas || [], gok = d.gasto_ok !== false;
+  if(!(d.campanhas || []).length) return h + '<div class="tw"><div class="empty"><b>Nenhuma campanha com conversa rastreada no período</b>Aparecem aqui as campanhas da Meta que trouxeram conversas pelo WhatsApp entre as datas escolhidas.</div></div>';
+  function custo(g, n){ return gok && n ? brl(g / n) : '—'; }
+  function celEtapa(n, e){ var q = n.etapas[e.slug] || 0; return '<td class="tr"><div class="mono">' + q + '</div><div class="sub" style="margin:0;font-size:11px">' + (q ? custo(n.gasto, q) : '—') + '</div></td>'; }
+  function linha(n, nivel, chave, temFilhos){
+    var ab = !!RAS.inspAb[chave], seta = temFilhos ? (ab ? '▾' : '▸') : '';
+    var pad = nivel * 22 + 8, peso = nivel === 0 ? 600 : (nivel === 1 ? 500 : 400);
+    return '<tr class="ras-in-' + nivel + '"' + (temFilhos ? ' style="cursor:pointer" onclick="rasInspAbre(\'' + chave + '\')"' : '') + '>' +
+      '<td style="padding-left:' + pad + 'px"><span class="mono" style="display:inline-block;width:14px;color:var(--mute)">' + seta + '</span><span style="font-weight:' + peso + '">' + esc(n.nome) + '</span>' +
+        (nivel === 0 && n.conta ? '<div class="sub" style="margin:2px 0 0 14px;font-size:11px">' + esc(n.conta) + '</div>' : '') + '</td>' +
+      '<td class="tr mono">' + n.conversas + '</td><td class="tr mono">' + (gok ? brl(n.gasto) : '—') + '</td><td class="tr mono">' + custo(n.gasto, n.conversas) + '</td>' +
+      et.map(function(e){ return celEtapa(n, e); }).join('') + '</tr>';
+  }
+  var corpo = '';
+  d.campanhas.forEach(function(cp){
+    var kc = 'c' + cp.id;
+    corpo += linha(cp, 0, kc, cp.filhos.length > 0);
+    if(!RAS.inspAb[kc]) return;
+    cp.filhos.forEach(function(cj){
+      var ks = kc + 's' + cj.id;
+      corpo += linha(cj, 1, ks, cj.filhos.length > 0);
+      if(!RAS.inspAb[ks]) return;
+      cj.filhos.forEach(function(an){ corpo += linha(an, 2, ks + 'a' + an.id, false); });
+    });
+  });
+  var t = d.total;
+  var rodape = '<tr style="border-top:2px solid var(--line2)"><td style="font-weight:700;padding-left:22px">Total</td><td class="tr mono" style="font-weight:700">' + t.conversas + '</td><td class="tr mono" style="font-weight:700">' + (gok ? brl(t.gasto) : '—') + '</td><td class="tr mono" style="font-weight:700">' + custo(t.gasto, t.conversas) + '</td>' + et.map(function(e){ return celEtapa(t, e); }).join('') + '</tr>';
+  return h + ((d.avisos || []).length ? '<div class="note">' + d.avisos.map(esc).join('<br>') + '</div>' : '') +
+    '<div class="tw"><div class="tsc"><table><thead><tr><th>Campanha › Conjunto › Anúncio</th><th class="tr">Conversas</th><th class="tr">Investimento</th><th class="tr">Custo por conversa</th>' +
+    et.map(function(e){ return '<th class="tr">' + esc(e.nome) + '<div class="sub" style="margin:0;font-size:10.5px;font-weight:500;text-transform:none;letter-spacing:0">qtd · custo</div></th>'; }).join('') +
+    '</tr></thead><tbody>' + corpo + rodape + '</tbody></table></div>' +
+    '<div class="mtot"><div class="sub">Clique na campanha para ver os conjuntos e no conjunto para ver os anúncios. Cada lead conta na etapa em que está hoje. Investimento da Meta no mesmo período; dentro de cada campanha aparecem também conjuntos e anúncios que gastaram sem trazer conversa. Campanhas de contas que o 2STEP não acessa não aparecem.</div></div></div>';
 }
+function rasInspAbre(k){ RAS.inspAb = RAS.inspAb || {}; RAS.inspAb[k] = !RAS.inspAb[k]; render(); }
 
 /* ================= JORNADA DE COMPRA ================= */
 function vRasJornada(){

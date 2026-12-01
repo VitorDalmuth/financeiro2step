@@ -413,7 +413,9 @@ function vRasLinks(){
   var its = r.dados.itens || [];
   return h + '<div class="tw"><div class="tsc"><table><thead><tr><th>Nome</th><th>Endereço</th><th class="tr">Cliques</th><th class="tr">Conversas</th><th>Pixel</th><th>Criado em</th><th>Ações</th></tr></thead><tbody>' +
     (its.map(function(k){
-      return '<tr class="' + (k.ativo ? '' : 'lk off') + '"><td><div class="nm">' + esc(k.nome) + '</div><div class="sub mono">' + rasFone(k.numero) + '</div></td>' +
+      var inv = k.modo_codigo === 'invisivel';
+      return '<tr class="' + (k.ativo ? '' : 'lk off') + '"><td><div class="nm">' + esc(k.nome) + '</div><div class="sub mono">' + rasFone(k.numero) + '</div>' +
+        '<div class="sub" style="margin:2px 0 0;font-size:11px">código ' + (inv ? 'invisível' : 'visível') + ' · <a href="#" onclick="rasTrocaModoLink(' + k.id + ',\'' + (inv ? 'visivel' : 'invisivel') + '\');return false">usar ' + (inv ? 'visível' : 'invisível') + '</a></div></td>' +
         '<td><span class="ras-url">' + esc(k.url) + '</span> <button class="ib" title="Copiar" onclick="navigator.clipboard.writeText(\'' + esc(k.url) + '\').then(function(){toast(\'Link copiado\',\'ok\')})">⧉</button></td>' +
         '<td class="tr mono">' + k.cliques + '</td><td class="tr mono">' + k.conversas + '</td><td class="mono">' + (k.pixel_id ? esc(k.pixel_id) : '<span class="sub">—</span>') + '</td><td class="mono" style="font-size:12px">' + rasQ(k.criado_em) + '</td>' +
         '<td><div class="lk-a"><button class="ib" title="Código do pixel para o site" onclick="rasPixelSite(' + k.id + ')">&lt;/&gt;</button><label class="sw" title="' + (k.ativo ? 'Ativo' : 'Desligado') + '"><input type="checkbox" ' + (k.ativo ? 'checked' : '') + ' onchange="rasApi(\'PUT\',\'/api/links/' + k.id + '\',{ativo:this.checked}).then(function(){rasRecarrega(\'d:links\')}).catch(function(e){toast(e.message,\'err\')})"><i></i></label></div></td></tr>';
@@ -426,11 +428,31 @@ function rasNovoLink(){
     '<div class="fr fr2"><div class="fg"><label class="fl">Nome do link</label><input class="fi" id="ras_lk_nome" placeholder="Botão do site, Bio Instagram…"></div>' +
     '<div class="fg"><label class="fl">WhatsApp de destino</label>' + (cx.length ? '<select class="fi" id="ras_lk_num">' + cx.map(function(x){ return '<option value="' + esc(x.numero || '') + '">' + esc(x.nome_perfil || x.instancia) + ' · ' + rasFone(x.numero) + '</option>'; }).join('') + '</select>' : '<input class="fi" id="ras_lk_num" placeholder="5548999999999">') + '<div class="hint">Precisa ser um número conectado no rastreio.</div></div></div>' +
     '<div class="fg"><label class="fl">Pixel da Meta (opcional)</label><input class="fi" id="ras_lk_px" value="' + esc(px) + '" placeholder="ID do pixel"><div class="hint">Com pixel, o clique dispara PageView e Contact antes de abrir o WhatsApp.</div></div>' +
-    '<div class="fg"><label class="fl">Mensagem pré-preenchida</label><textarea class="fi" id="ras_lk_msg">Olá! Vim pelo link e quero mais informações. Código: {codigo}</textarea><div class="hint">Mantenha {codigo}: é ele que liga a conversa ao clique.</div></div>',
+    '<div class="fg"><label class="fl">Código na mensagem</label><select class="fi" id="ras_lk_modo" onchange="rasModoLinkTroca()"><option value="invisivel" selected>Invisível (recomendado)</option><option value="visivel">Visível (#ABC123 no texto)</option></select>' +
+      '<div class="hint" id="ras_lk_modoh">' + RAS_MODO_HINT.invisivel + '</div></div>' +
+    '<div class="fg"><label class="fl">Mensagem pré-preenchida</label><textarea class="fi" id="ras_lk_msg">Olá! Vim pelo site e gostaria de mais informações.</textarea><div class="hint" id="ras_lk_msgh">É o texto que a pessoa envia. O código vai escondido nele.</div></div>',
     '<button class="btn" onclick="fecha()">Cancelar</button><button class="btn btn-p" onclick="rasSalvaLink()">Criar link</button>');
 }
+var RAS_MODO_HINT = {
+  invisivel: 'O código vai escondido na mensagem: a pessoa vê só o texto. Se ela apagar tudo e escrever do zero, o motor ainda liga a conversa ao clique pelo horário, quando só uma pessoa clicou naqueles minutos.',
+  visivel: 'Aparece um código como #K7M2QP na mensagem. Mantenha {codigo} no texto: é ele que liga a conversa ao clique.'
+};
+function rasModoLinkTroca(){
+  var m = $('ras_lk_modo').value, t = $('ras_lk_msg');
+  $('ras_lk_modoh').textContent = RAS_MODO_HINT[m];
+  if(m === 'visivel' && !/\{codigo\}/.test(t.value)) t.value = t.value.replace(/\s+$/, '') + ' Código: {codigo}';
+  if(m === 'invisivel') t.value = t.value.replace(/\s*C[óo]digo:\s*\{codigo\}/i, '').replace(/\s*\{codigo\}/, '');
+  $('ras_lk_msgh').textContent = m === 'invisivel' ? 'É o texto que a pessoa envia. O código vai escondido nele.' : 'Mantenha {codigo}: é ele que liga a conversa ao clique.';
+}
+function rasTrocaModoLink(id, modo){
+  if(!confirm(modo === 'invisivel' ? 'Usar código invisível neste link? A mensagem continua a mesma, sem o #código visível nos próximos cliques.' : 'Usar código visível neste link? Os próximos cliques terão um #código no fim da mensagem.')) return;
+  var r = RAS.cache['d:links:' + RAS.cliente], k = r && r.dados ? r.dados.itens.filter(function(x){ return x.id === id; })[0] : null;
+  var corpo = { modo_codigo: modo };
+  if(k && modo === 'invisivel'){ var limpa = String(k.mensagem || '').replace(/\s*C[óo]digo:\s*\{codigo\}/i, '').replace(/\s*\{codigo\}/, '').trim(); if(limpa) corpo.mensagem = limpa; }
+  rasApi('PUT', '/api/links/' + id, corpo).then(function(){ toast('Link atualizado', 'ok'); rasRecarrega('d:links'); }).catch(function(e){ toast(e.message, 'err'); });
+}
 function rasSalvaLink(){
-  rasApi('POST', '/api/links', { cliente_id: Number(RAS.cliente), nome: $('ras_lk_nome').value, numero: $('ras_lk_num').value, pixel_id: $('ras_lk_px').value, mensagem: $('ras_lk_msg').value })
+  rasApi('POST', '/api/links', { cliente_id: Number(RAS.cliente), nome: $('ras_lk_nome').value, numero: $('ras_lk_num').value, pixel_id: $('ras_lk_px').value, mensagem: $('ras_lk_msg').value, modo_codigo: $('ras_lk_modo').value })
     .then(function(){ fecha(); toast('Link criado', 'ok'); rasRecarrega('d:links'); }).catch(function(e){ toast(e.message, 'err'); });
 }
 function rasPixelSite(id){

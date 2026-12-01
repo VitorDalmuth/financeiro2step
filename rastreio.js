@@ -436,8 +436,18 @@ function rasPixelSite(id){
   var r = RAS.cache['d:links:' + RAS.cliente], k = r && r.dados ? r.dados.itens.filter(function(x){ return x.id === id; })[0] : null; if(!k) return;
   var tag = '<script src="' + k.pixel_url + '" async></' + 'script>';
   modal('Pixel do site · ' + esc(k.nome),
-    '<p class="sub mb12">Cole o código abaixo no site do cliente, antes de fechar a tag <b>&lt;/body&gt;</b>. Ele guarda fbclid, gclid e UTMs de quem chega ao site e troca todos os botões de WhatsApp da página por este link rastreável, levando esses dados junto.</p>' +
-    '<div class="ras-code" id="ras_px_code">' + esc(tag) + '</div>',
+    '<p class="sub mb12">Ele guarda por 90 dias o gclid (Google), o fbclid (Meta) e as UTMs de quem chega ao site e troca todos os botões de WhatsApp da página por este link rastreável, levando esses dados junto. Vale para links, botões flutuantes e botões que abrem o WhatsApp por script.</p>' +
+    '<div class="ras-code" id="ras_px_code">' + esc(tag) + '</div>' +
+    '<div class="fl mt12">Pelo Google Tag Manager (recomendado)</div>' +
+    '<div class="hint" style="margin-top:4px;line-height:1.6">1. No contêiner do site: <b>Tags › Nova › Configuração da tag › HTML personalizado</b>.<br>' +
+      '2. Cole o código acima.<br>' +
+      '3. Em <b>Acionamento</b>, escolha <b>All Pages</b> (Todas as páginas). Dê um nome, como "2STEP · Pixel do Rastreio", e salve.<br>' +
+      '4. Clique em <b>Visualizar</b>, abra o site com <b>?gclid=teste&amp;2s_debug=1</b> no fim do endereço e confira que a tag disparou. No console do navegador aparece "[2STEP pixel]" com o link já trocado.<br>' +
+      '5. Clique em <b>Enviar</b> para publicar o contêiner.</div>' +
+    '<div class="fl mt12">Sem GTM</div>' +
+    '<div class="hint" style="margin-top:4px">Cole o código no site, antes de fechar a tag <b>&lt;/body&gt;</b>, em todas as páginas que têm botão de WhatsApp.</div>' +
+    '<div class="fl mt12">No Google Ads</div>' +
+    '<div class="hint" style="margin-top:4px;line-height:1.6">Deixe a <b>codificação automática</b> ligada (Administrador › Configurações da conta) e aponte os anúncios para a página do site que tem o botão de WhatsApp. É o gclid dessa visita que liga o lead à campanha. Os leads do Google aparecem em Conversas com origem Google, e o relatório "Conversões Offline com GCLID" devolve as etapas ao Google Ads.</div>',
     '<button class="btn" onclick="fecha()">Fechar</button><button class="btn btn-p" onclick="navigator.clipboard.writeText(document.getElementById(\'ras_px_code\').textContent).then(function(){toast(\'Código copiado\',\'ok\')})">Copiar código</button>');
 }
 

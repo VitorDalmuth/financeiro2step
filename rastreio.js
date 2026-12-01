@@ -464,12 +464,12 @@ function vRasCampanhas(){
   if(!RAS.de){ var h0 = new Date(), d0 = new Date(); d0.setDate(h0.getDate() - 29); RAS.de = rasDataISO(d0); RAS.ate = rasDataISO(h0); }
   RAS.inspAb = RAS.inspAb || {};
   var h = rasTopo('Inspetor de Campanhas', '<button class="btn btn-s" onclick="rasApi(\'POST\',\'/api/anuncios/atualizar\').then(function(j){toast((j.ok||0)+\' anúncios atualizados\',\'ok\');rasLimpa(\'d:insp\');render()}).catch(function(e){toast(e.message,\'err\')})">Atualizar nomes</button>');
-  h += '<div class="ras-filt"><span class="sub">Conversas iniciadas de</span><input type="date" class="fi" value="' + RAS.de + '" onchange="RAS.de=this.value;render()"><span class="sub">até</span><input type="date" class="fi" value="' + RAS.ate + '" onchange="RAS.ate=this.value;render()">' +
+  h += '<div class="ras-filt"><span class="sub">Período</span><input type="date" class="fi" value="' + RAS.de + '" onchange="RAS.de=this.value;render()"><span class="sub">até</span><input type="date" class="fi" value="' + RAS.ate + '" onchange="RAS.ate=this.value;render()">' +
     '<div class="seg"><button onclick="rasPreset(7)">7 dias</button><button onclick="rasPreset(30)">30 dias</button><button onclick="rasPreset(90)">90 dias</button></div></div>';
   var r = rasDados('d:insp:' + c.id + ':' + RAS.de + ':' + RAS.ate, '/api/inspetor?cliente_id=' + c.id + '&de=' + RAS.de + '&ate=' + RAS.ate);
   if(!r) return h + rasCarregando(); if(r.erro) return h + rasErro(r);
   var d = r.dados, et = d.etapas || [], gok = d.gasto_ok !== false;
-  if(!(d.campanhas || []).length) return h + '<div class="tw"><div class="empty"><b>Nenhuma campanha com conversa rastreada no período</b>Aparecem aqui as campanhas da Meta que trouxeram conversas pelo WhatsApp entre as datas escolhidas.</div></div>';
+  if(!(d.campanhas || []).length) return h + '<div class="tw"><div class="empty"><b>Nenhuma campanha com conversa ou mudança de etapa no período</b>Aparecem aqui as campanhas da Meta que trouxeram conversas pelo WhatsApp, ou cujos leads mudaram de etapa, entre as datas escolhidas.</div></div>';
   function custo(g, n){ return gok && n ? brl(g / n) : '—'; }
   function celEtapa(n, e){ var q = n.etapas[e.slug] || 0; return '<td class="tr"><div class="mono">' + q + '</div><div class="sub" style="margin:0;font-size:11px">' + (q ? custo(n.gasto, q) : '—') + '</div></td>'; }
   function linha(n, nivel, chave, temFilhos){
@@ -499,7 +499,7 @@ function vRasCampanhas(){
     '<div class="tw"><div class="tsc"><table><thead><tr><th>Campanha › Conjunto › Anúncio</th><th class="tr">Conversas</th><th class="tr">Investimento</th><th class="tr">Custo por conversa</th>' +
     et.map(function(e){ return '<th class="tr">' + esc(e.nome) + '<div class="sub" style="margin:0;font-size:10.5px;font-weight:500;text-transform:none;letter-spacing:0">qtd · custo</div></th>'; }).join('') +
     '</tr></thead><tbody>' + corpo + rodape + '</tbody></table></div>' +
-    '<div class="mtot"><div class="sub">Clique na campanha para ver os conjuntos e no conjunto para ver os anúncios. Cada lead conta na etapa em que está hoje. Investimento da Meta no mesmo período; dentro de cada campanha aparecem também conjuntos e anúncios que gastaram sem trazer conversa. Campanhas de contas que o 2STEP não acessa não aparecem.</div></div></div>';
+    '<div class="mtot"><div class="sub">Clique na campanha para ver os conjuntos e no conjunto para ver os anúncios. Conversas: iniciadas no período. Etapas: cada lead conta só na etapa em que está hoje, se entrou nela no período (vendas de novembro são as vendas feitas em novembro). Investimento da Meta no mesmo período; dentro de cada campanha aparecem também conjuntos e anúncios que gastaram sem trazer conversa. Campanhas de contas que o 2STEP não acessa não aparecem.</div></div></div>';
 }
 function rasInspAbre(k){ RAS.inspAb = RAS.inspAb || {}; RAS.inspAb[k] = !RAS.inspAb[k]; render(); }
 

@@ -82,12 +82,12 @@ function tarefasDoDia(data, dados, clientes, comRotinas){
   Object.keys(dados.avulsas || {}).forEach(function(k){
     var a = dados.avulsas[k];
     if(!a || a.data !== data) return;
-    out.push({ chave: 'a_' + k, clienteId: a.clienteId || '', cliente: a.clienteId ? ((clientes[a.clienteId] || {}).nome || 'Cliente') : 'Sem cliente', titulo: a.titulo || 'Tarefa', fixa: false, resp: a.resp || '' });
+    out.push({ chave: 'a_' + k, clienteId: a.clienteId || '', cliente: a.clienteId === '*' ? 'TODOS OS CLIENTES' : (a.clienteId ? ((clientes[a.clienteId] || {}).nome || 'Cliente') : 'Sem cliente'), titulo: a.titulo || 'Tarefa', fixa: false, resp: a.resp || '' });
   });
   var f = (dados.feitas || {})[data] || {};
   out.forEach(function(t){ t.feita = f[t.chave] || null; });
   return out.sort(function(a, b){
-    return String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
+    return ((a.clienteId === '*' ? 0 : 1) - (b.clienteId === '*' ? 0 : 1)) || String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
   });
 }
 /* pessoas de uma frente: a principal (responsaveis.<frente>) e as demais (responsaveis.mais.<frente>) */

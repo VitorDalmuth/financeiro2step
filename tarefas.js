@@ -127,13 +127,14 @@ function tarDoDia(data, q){
   Object.keys(av).forEach(function(k){
     var a = av[k];
     if(!a || a.data !== data) return;
-    out.push({ chave: 'a_' + k, id: k, clienteId: a.clienteId || '', cliente: a.clienteId ? ((S.clientes[a.clienteId] || {}).nome || 'Cliente') : 'Sem cliente',
+    /* clienteId "*": tarefa única para todos os clientes do quadro */
+    out.push({ chave: 'a_' + k, id: k, clienteId: a.clienteId || '', cliente: a.clienteId === '*' ? 'TODOS OS CLIENTES' : (a.clienteId ? ((S.clientes[a.clienteId] || {}).nome || 'Cliente') : 'Sem cliente'),
       titulo: a.titulo || 'Tarefa', fixa: false, resp: a.resp || '' });
   });
   var f = (D.feitas || {})[data] || {};
   out.forEach(function(t){ t.feita = f[t.chave] || null; });
   return out.sort(function(a, b){
-    return String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
+    return ((a.clienteId === '*' ? 0 : 1) - (b.clienteId === '*' ? 0 : 1)) || String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
   });
 }
 function tarUpd(caminho, valor, q){
@@ -230,7 +231,7 @@ function tarDiaHTML(dia){
   ts.forEach(function(t){ if(!grupos[t.clienteId]){ grupos[t.clienteId] = []; ordem.push(t.clienteId); } grupos[t.clienteId].push(t); });
   var lista = ordem.map(function(cid){
     var nomeCli = esc(grupos[cid][0].cliente);
-    if(TAR.q === 'trafego' && cid) nomeCli = '<a href="#" title="Abrir a conta de anúncios" onclick="tarAbreConta(\'' + esc(cid) + '\');return false">' + nomeCli + ' ↗</a>';
+    if(TAR.q === 'trafego' && cid && cid !== '*') nomeCli = '<a href="#" title="Abrir a conta de anúncios" onclick="tarAbreConta(\'' + esc(cid) + '\');return false">' + nomeCli + ' ↗</a>';
     return '<div class="tar-cli">' + nomeCli + '</div>' + grupos[cid].map(function(t){
       var hora = t.feita ? new Date(t.feita.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
       return '<div class="tar-t' + (t.feita ? ' ok' : '') + '">' +
@@ -307,11 +308,9 @@ function tarSalvaAvulsa(){
   if(!tit) return toast('Escreva o que fazer', 'err');
   if(!dia) return toast('Escolha o dia', 'err');
   var base = { titulo: tit, data: dia, criadoEm: new Date().toISOString(), criadoPor: EMAIL || '' };
-  var ids = cli === '*' ? tarTodosClientes().map(function(c){ return c.id; }) : [cli];
-  if(!ids.length) return toast('Nenhum cliente nessa lista', 'err');
-  if(ids.length > 1 && !confirm('Criar "' + tit + '" para ' + ids.length + ' clientes em ' + tarDiaLabel(dia) + '?')) return;
-  ids.forEach(function(id){ tarUpd('avulsas/' + uid(), Object.assign({ clienteId: id }, base)); });
-  fecha(); tarVaiDia(dia); toast(ids.length > 1 ? 'Tarefa criada para ' + ids.length + ' clientes' : 'Tarefa adicionada', 'ok');
+  /* "todos os clientes": uma tarefa só, com o cliente "TODOS OS CLIENTES" (clienteId "*") */
+  tarUpd('avulsas/' + uid(), Object.assign({ clienteId: cli }, base));
+  fecha(); tarVaiDia(dia); toast(cli === '*' ? 'Tarefa criada para todos os clientes' : 'Tarefa adicionada', 'ok');
 }
 
 /* ---------- tráfego: nome do cliente abre a conta de anúncios ---------- */
@@ -487,7 +486,7 @@ function tarViaGrupoHTML(c){
       ' onchange="this.parentNode.classList.toggle(\'on\',this.checked)">Criar tarefas por mensagem no grupo</label>' +
     '<div class="hint" style="margin-top:8px">Quem estiver no grupo manda a mensagem neste formato e a tarefa entra sozinha, com confirmação no grupo:</div>' +
     '<pre class="mono" style="font-size:12px;background:var(--slab2);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:6px;white-space:pre-wrap">Cliente: Buffet Solar\nTarefa: Subir campanha de remarketing\nData: amanhã</pre>' +
-    '<div class="hint">"Tarefa:" pode repetir. "Data:" aceita hoje, amanhã, o dia da semana ou 05/11; vazia, entra para hoje. "Cliente: todos" cria a tarefa para todos os clientes de tráfego.</div>' +
+    '<div class="hint">"Tarefa:" pode repetir. "Data:" aceita hoje, amanhã, o dia da semana ou 05/11; vazia, entra para hoje. "Cliente: todos" cria uma tarefa só, para TODOS OS CLIENTES.</div>' +
     '<div class="fl mt12">Endereço para a Z-API (Webhooks › Ao receber)</div>' +
     '<div class="flx" style="flex-wrap:nowrap"><input class="fi mono" style="font-size:11.5px" readonly value="' + esc(url) + '" onclick="this.select()">' +
     '<button class="btn btn-s" onclick="salCopia(\'' + esc(url) + '\')">Copiar</button></div>' +

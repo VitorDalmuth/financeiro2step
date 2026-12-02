@@ -65,12 +65,12 @@ function tarefasDoDia(data, base, comRotinas){
   Object.keys(base.avulsas || {}).forEach(function(k){
     var a = base.avulsas[k];
     if(!a || a.data !== data) return;
-    out.push({ chave: 'a_' + k, clienteId: a.clienteId, cliente: ((base.clientes || {})[a.clienteId] || {}).nome || 'Cliente', titulo: a.titulo || 'Tarefa', fixa: false });
+    out.push({ chave: 'a_' + k, clienteId: a.clienteId, cliente: a.clienteId === '*' ? 'TODOS OS CLIENTES' : (((base.clientes || {})[a.clienteId] || {}).nome || 'Cliente'), titulo: a.titulo || 'Tarefa', fixa: false });
   });
   var f = (base.feitas || {})[data] || {};
   out.forEach(function(t){ t.feita = f[t.chave] || null; });
   return out.sort(function(a, b){
-    return String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
+    return ((a.clienteId === '*' ? 0 : 1) - (b.clienteId === '*' ? 0 : 1)) || String(a.cliente).localeCompare(String(b.cliente), 'pt-BR') || (b.fixa - a.fixa) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR');
   });
 }
 async function carrega(data, Q){

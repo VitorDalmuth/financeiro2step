@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script>/* tema salvo neste navegador: aplica antes de desenhar a página (sem piscar o escuro) */try{if(localStorage.getItem('tema')==='claro')document.documentElement.setAttribute('data-tema','claro')}catch(e){}</script>
 <style>
 :root{
   --void:#0A0C10; --slab:#12161E; --slab2:#191F2A; --slab3:#1F2734;
@@ -22,6 +23,28 @@
   --body:'Plus Jakarta Sans',sans-serif;
   --mono:'JetBrains Mono',monospace;
 }
+/* ===== TEMA CLARO (opcional, botão no rodapé do menu). O escuro acima continua o padrão. ===== */
+html[data-tema="claro"]{
+  color-scheme:light;
+  --void:#F3F5F9; --slab:#FFFFFF; --slab2:#F7F8FB; --slab3:#ECEFF5;
+  --line:#E2E6EE; --line2:#CDD4DF;
+  --ink:#151B26; --mute:#5B6577; --mute2:#8A93A4;
+  --volt:#6A4CF0; --volt-dim:rgba(106,76,240,.10);
+  --mint:#059669; --mint-dim:rgba(5,150,105,.10);
+  --coral:#E11D48; --coral-dim:rgba(225,29,72,.09);
+  --amber:#B45309; --amber-dim:rgba(217,119,6,.12);
+  --cyan:#0891B2;
+}
+html[data-tema="claro"] .tar-t.ok .tar-ck,html[data-tema="claro"] .ras-ck.ok i{color:#fff}
+html[data-tema="claro"] .nv-m.open{color:var(--ink)}
+html[data-tema="claro"] .note{color:#92400E;border-color:rgba(217,119,6,.35)}
+/* avisos com cor clara escrita no próprio elemento (feita para o fundo escuro) */
+html[data-tema="claro"] [style*="color:#c4b5fd"]{color:#5B21B6 !important}
+html[data-tema="claro"] [style*="color:#fda4af"]{color:#BE123C !important}
+html[data-tema="claro"] [style*="color:#fcd34d"]{color:#92400E !important}
+html[data-tema="claro"] #nav,html[data-tema="claro"] .tw,html[data-tema="claro"] .pc,html[data-tema="claro"] .card{box-shadow:0 1px 2px rgba(20,27,38,.05)}
+.bt-tema-m{display:none}
+@media(max-width:820px){.bt-tema-m{display:flex;position:fixed;right:14px;bottom:14px;z-index:800;width:40px;height:40px;border-radius:50%;align-items:center;justify-content:center;background:var(--slab);border:1px solid var(--line2);box-shadow:0 4px 14px rgba(0,0,0,.25);font-size:17px}}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{background:var(--void);color:var(--ink);font-family:var(--body);font-size:14px;-webkit-font-smoothing:antialiased}
@@ -273,12 +296,13 @@ textarea.fi{resize:vertical;min-height:64px;font-family:inherit}
     <div class="nv-list" id="navList"></div>
     <div class="nv-foot">
       <span id="dbState" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:128px;line-height:1.35">·</span>
-      <button onclick="lock()">Sair</button>
+      <span style="display:flex;gap:10px;align-items:center;flex-shrink:0"><button id="btTema" onclick="temaTroca()" title="Trocar o tema"></button><button onclick="lock()">Sair</button></span>
     </div>
   </nav>
   <main id="main"></main>
 </div>
 
+<button class="bt-tema-m" id="btTemaM" onclick="temaTroca()" title="Trocar o tema"></button>
 <div id="modal"></div>
 <div id="toast"></div>
 
@@ -299,6 +323,7 @@ textarea.fi{resize:vertical;min-height:64px;font-family:inherit}
 <script src="checklist.js"></script>
 <script src="rastreio.js"></script>
 <script src="home.js"></script>
+<script src="tema.js"></script>
 
 </body>
 </html>

@@ -347,7 +347,8 @@ function mCalDia(calId, data){
     return '<div class="cal-post">' +
       '<div class="flx sp mb12"><div class="flx" style="gap:7px"><b>' + CAL_TIPOS[p.tipo].n + '</b><span class="pill ' + st.pill + '">' + st.n + '</span>' +
         (p.versao > 1 ? '<span class="pill p-off">versão ' + p.versao + '</span>' : '') + '</div>' +
-        '<div class="flx" style="gap:6px"><button class="btn btn-s" onclick="mCalPost(\'' + calId + '\',\'' + data + '\',\'' + p.id + '\')">Trocar material</button>' +
+        '<div class="flx" style="gap:6px">' + (calMidiasOk(p).length ? '<button class="btn btn-s" title="Baixar os arquivos no tamanho original" onclick="calBaixar(\'' + calId + '\',\'' + p.id + '\',this)">⬇ Baixar' + (calMidiasOk(p).length > 1 ? ' (' + calMidiasOk(p).length + ')' : '') + '</button>' : '') +
+          '<button class="btn btn-s" onclick="mCalPost(\'' + calId + '\',\'' + data + '\',\'' + p.id + '\')">Trocar material</button>' +
         '<button class="btn btn-s btn-d" onclick="calExcluirPost(\'' + calId + '\',\'' + p.id + '\')">Excluir</button></div></div>' +
       (p.status === 'ajuste' && p.comentario ? '<div class="note" style="background:var(--coral-dim);border-color:rgba(251,113,133,.35);color:#fda4af;white-space:pre-wrap"><b>O cliente pediu:</b> ' + esc(p.comentario) + '</div>' : '') +
       calMidiasHTML(p.midias) +
@@ -577,6 +578,42 @@ function calSalvaPost(calId, data, postId){
     if(ok) ok.disabled = false; if(cc) cc.disabled = false;
     toast('Falhou o envio: ' + ((e && e.code) || (e && e.message) || 'erro'), 'err');
   });
+}
+/* download dos arquivos de um post, no tamanho em que foram enviados (só na tela interna).
+   O armazenamento do Firebase não deixa a página baixar direto, então o motor de rastreio
+   (/api/baixar, só para a equipe logada) busca o arquivo original e devolve como download.
+   Se falhar, abre o arquivo numa aba para salvar por lá. */
+var CAL_MOTOR = 'https://motor.2stepmidia.com';
+function calMidiasOk(p){ return ((p && p.midias) || []).filter(function(m){ return m && m.url; }); }
+function calNomeArquivo(m, i, total, p){
+  var ext = (String(m.nome || '').match(/\.([a-z0-9]{2,5})$/i) || [])[1] || (m.tipo === 'video' ? 'mp4' : 'jpg');
+  var base = String(m.nome || (((CAL_TIPOS[p.tipo] || {}).n || 'arquivo') + '-' + p.data)).replace(/[\\\/:*?"<>|]+/g, '-');
+  if(!/\.[a-z0-9]{2,5}$/i.test(base)) base += '.' + ext;
+  return total > 1 ? (i + 1 < 10 ? '0' : '') + (i + 1) + '-' + base : base;
+}
+function calBaixar(calId, pid, bt){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid];
+  var ms = calMidiasOk(p); if(!ms.length) return;
+  var rotulo = '⬇ Baixar' + (ms.length > 1 ? ' (' + ms.length + ')' : '');
+  if(bt){ bt.disabled = true; bt.textContent = 'Baixando…'; }
+  var falhas = 0;
+  function fim(){
+    if(bt){ bt.disabled = false; bt.textContent = rotulo; }
+    toast(falhas ? falhas + ' arquivo(s) abertos numa aba: salve por lá' : (ms.length > 1 ? ms.length + ' arquivos baixados' : 'Arquivo baixado'), falhas ? 'err' : 'ok');
+  }
+  (function proximo(i){
+    if(i >= ms.length) return fim();
+    var m = ms[i], nome = calNomeArquivo(m, i, ms.length, p);
+    Promise.resolve(AUTH && AUTH.currentUser ? AUTH.currentUser.getIdToken() : null).then(function(tk){
+      if(!tk) throw new Error('sem login');
+      return fetch(CAL_MOTOR + '/api/baixar?url=' + encodeURIComponent(m.url) + '&nome=' + encodeURIComponent(nome), { headers: { Authorization: 'Bearer ' + tk } });
+    }).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(function(b){
+      var a = document.createElement('a'), u = URL.createObjectURL(b);
+      a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(u); }, 4000);
+    }).catch(function(){ falhas++; window.open(m.url, '_blank', 'noopener'); })
+      .then(function(){ setTimeout(function(){ proximo(i + 1); }, 350); });
+  })(0);
 }
 function calExcluirPost(calId, pid){
   var cal = CAL.c[calId], p = (cal.posts || {})[pid];

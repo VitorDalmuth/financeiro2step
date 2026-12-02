@@ -723,21 +723,60 @@ function calPubPost(calId, cal, p){
   if(d.pode && pc.status === 'erro' && p.status === 'aprovado' && !ctrl) ctrl = '<div class="cal-pubpost"><button class="btn btn-s btn-p" onclick="calPublicaAgora(\'' + calId + '\',\'' + p.id + '\')">Tentar de novo</button></div>';
   return '<div class="cal-pubbox"><div class="fl" style="margin-bottom:4px">Publicação</div><div style="font-size:12.5px">' + st + '</div>' + ctrl + '</div>';
 }
+/* ---------- confirmação em duas etapas antes de pôr algo no ar ----------
+   Mostra o @ do Instagram, a Página, a data e o horário e pede para digitar uma
+   palavra-chave gerada na hora. Protege contra clique sem querer e conta errada. */
+var CAL_PALAVRAS = ['VELA', 'FAROL', 'TREVO', 'CEDRO', 'CANELA', 'OLIVA', 'AMBAR', 'CORAL', 'NORTE', 'PRAIA', 'PONTE', 'LIMAO', 'JADE', 'ONIX', 'ROSA', 'CACAU', 'BRISA', 'LAGO', 'NEVE', 'AREIA'];
+function calPalavra(){
+  var a = new Uint32Array(2);
+  if(window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a); else { a[0] = Math.floor(Math.random() * 1e9); a[1] = Math.floor(Math.random() * 1e9); }
+  return CAL_PALAVRAS[a[0] % CAL_PALAVRAS.length] + '-' + (10 + a[1] % 90);
+}
+function calConfirmaPub(o, aoConfirmar, aoCancelar){
+  var palavra = calPalavra();
+  CAL.confirma = { palavra: palavra, ok: aoConfirmar, cancela: aoCancelar };
+  var linha = function(r, v){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)"><span class="sub" style="margin:0">' + r + '</span><b style="text-align:right">' + v + '</b></div>'; };
+  modal(o.agora ? 'Confirmar publicação agora' : 'Confirmar agendamento',
+    '<div class="note" style="margin-bottom:12px">' + (o.agora ? 'O post vai ao ar <b>imediatamente</b> na conta abaixo.' : 'O post vai ao ar sozinho no horário abaixo, depois que o cliente aprovar.') + ' Confira antes de confirmar.</div>' +
+    linha('Cliente', esc(o.cliente)) + linha('Post', esc(o.tipo)) +
+    (o.instagram ? linha('Instagram', '@' + esc(o.instagram)) : '') + (o.pagina ? linha('Facebook', 'Página ' + esc(o.pagina)) : '') +
+    linha('Data', esc(o.data)) + linha('Horário', o.agora ? 'agora' : esc(o.horario)) +
+    '<div class="fg mt18"><label class="fl">Para confirmar, digite a palavra-chave: <span class="mono" style="font-size:15px;color:var(--ink);letter-spacing:.08em">' + palavra + '</span></label>' +
+      '<input class="fi mono" id="cal_conf_in" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="calConfirmaDigita(this.value)" onkeydown="if(event.key===\'Enter\')calConfirmaOk()"></div>',
+    '<button class="btn" onclick="calConfirmaCancela()">Cancelar</button><button class="btn btn-p" id="cal_conf_ok" disabled onclick="calConfirmaOk()">' + (o.agora ? 'Publicar agora' : 'Confirmar agendamento') + '</button>');
+  setTimeout(function(){ var e = $('cal_conf_in'); if(e) e.focus(); }, 60);
+}
+function calConfirmaDigita(v){ var b = $('cal_conf_ok'); if(b && CAL.confirma) b.disabled = String(v || '').trim().toUpperCase() !== CAL.confirma.palavra; }
+function calConfirmaOk(){
+  var c = CAL.confirma, e = $('cal_conf_in');
+  if(!c || !e || String(e.value || '').trim().toUpperCase() !== c.palavra) return toast('A palavra-chave não confere', 'err');
+  CAL.confirma = null; c.ok();
+}
+function calConfirmaCancela(){ var c = CAL.confirma; CAL.confirma = null; if(c && c.cancela) c.cancela(); else fecha(); }
+function calDadosConfirma(cal, p, pr, v){
+  var d = String(p.data || ''), dt = d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+  return { cliente: calNomeCliente(cal), tipo: (CAL_TIPOS[p.tipo] || {}).n || 'Post', instagram: pr.instagram && v.instagram ? v.instagram : '', pagina: pr.facebook && v.pagina ? v.pagina : '', data: dt, horario: pr.horario || '' };
+}
+
 function calSalvaPub(calId, pid){
   var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var v = CAL.pub && CAL.pub.vinc[cal.clienteId];
   var modo = $('kp_modo_' + pid).value, hor = $('kp_hora_' + pid).value, ig = $('kp_ig_' + pid), fb = $('kp_fb_' + pid);
   var pr = { modo: modo, horario: hor || '10:00', instagram: ig ? ig.checked : false, facebook: fb ? fb.checked : false, por: EMAIL || '', em: new Date().toISOString() };
-  if(modo === 'auto'){
-    if(!/^\d{2}:\d{2}$/.test(pr.horario)) return toast('Escolha o horário', 'err');
-    if(!pr.instagram && !pr.facebook) return toast('Marque Instagram e/ou Facebook', 'err');
-    var quando = new Date(p.data + 'T' + pr.horario + ':00-03:00');
-    if(quando < new Date() && !confirm('Esse horário já passou. Se o post estiver aprovado, ele é publicado no próximo minuto. Continuar?')) return;
+  function grava(){
+    p.publicar = pr;
+    var mud = { publicar: pr }; if((p.publicacao || {}).status === 'erro'){ mud.publicacao = null; p.publicacao = null; }
+    calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){
+      toast(modo === 'auto' ? 'Agendado' : (modo === 'manual' ? 'Marcado como publicação manual' : 'Não será publicado pelo sistema'), 'ok'); mCalDia(calId, p.data);
+    }, function(e){ toast(e.message, 'err'); mCalDia(calId, p.data); });
   }
-  p.publicar = pr;
-  var mud = { publicar: pr }; if((p.publicacao || {}).status === 'erro'){ mud.publicacao = null; p.publicacao = null; }
-  calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){
-    toast(modo === 'auto' ? 'Agendado' : (modo === 'manual' ? 'Marcado como publicação manual' : 'Não será publicado pelo sistema'), 'ok'); mCalDia(calId, p.data);
-  }, function(e){ toast(e.message, 'err'); });
+  if(modo !== 'auto') return grava();   /* manual e "não publicar" não põem nada no ar */
+  if(!/^\d{2}:\d{2}$/.test(pr.horario)) return toast('Escolha o horário', 'err');
+  if(!pr.instagram && !pr.facebook) return toast('Marque Instagram e/ou Facebook', 'err');
+  if(!v) return toast('O cliente não tem perfil vinculado', 'err');
+  var quando = new Date(p.data + 'T' + pr.horario + ':00-03:00');
+  if(quando < new Date() && !confirm('Esse horário já passou. Se o post estiver aprovado, ele é publicado no próximo minuto. Continuar?')) return;
+  calConfirmaPub(calDadosConfirma(cal, p, pr, v), grava, function(){ mCalDia(calId, p.data); });
 }
 function calPublicaAgora(calId, pid){
   var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
@@ -745,13 +784,14 @@ function calPublicaAgora(calId, pid){
   var ig = $('kp_ig_' + pid), fb = $('kp_fb_' + pid);
   var pr = Object.assign({}, p.publicar || {}, { instagram: ig ? ig.checked : (p.publicar || {}).instagram !== false, facebook: fb ? fb.checked : !!(p.publicar || {}).facebook });
   if(!pr.instagram && !pr.facebook) return toast('Marque Instagram e/ou Facebook', 'err');
-  if(!confirm('Publicar agora' + (pr.instagram && v.instagram ? ' em @' + v.instagram : '') + (pr.facebook && v.pagina ? (pr.instagram ? ' e' : '') + ' na Página ' + v.pagina : '') + '?\n\nO post vai ao ar imediatamente.')) return;
-  var b = $('kp_agora_' + pid); if(b){ b.disabled = true; b.textContent = 'Publicando…'; }
-  calUpd('calendarios/' + calId + '/posts/' + pid + '/publicar', Object.assign(pr, { por: EMAIL || '', em: new Date().toISOString() })).then(function(){
-    toast('Publicando… vídeos podem levar alguns minutos', 'ok');
-    return calMotor('POST', '/api/publicar/agora', { cal_id: calId, post_id: pid });
-  }).then(function(){ toast('Post publicado', 'ok'); mCalDia(calId, p.data); },
-    function(e){ toast(e.message, 'err'); if(b){ b.disabled = false; b.textContent = 'Publicar agora'; } mCalDia(calId, p.data); });
+  var d = calDadosConfirma(cal, p, pr, v); d.agora = true;
+  calConfirmaPub(d, function(){
+    modal('Publicando…', '<div class="empty"><b>Publicando o post</b>Imagens levam alguns segundos; vídeos podem levar alguns minutos enquanto a Meta processa o arquivo. Pode fechar esta janela: a publicação continua.</div>', '<button class="btn" onclick="mCalDia(\'' + calId + '\',\'' + p.data + '\')">Fechar</button>');
+    calUpd('calendarios/' + calId + '/posts/' + pid + '/publicar', Object.assign(pr, { por: EMAIL || '', em: new Date().toISOString() })).then(function(){
+      return calMotor('POST', '/api/publicar/agora', { cal_id: calId, post_id: pid });
+    }).then(function(){ toast('Post publicado', 'ok'); mCalDia(calId, p.data); },
+      function(e){ toast(e.message, 'err'); mCalDia(calId, p.data); });
+  }, function(){ mCalDia(calId, p.data); });
 }
 /* publicação manual (música, figurinhas): post aprovado vira tarefa na agenda da Home
    (sem responsável = aparece para os administradores). Marcar feita = publicado. */

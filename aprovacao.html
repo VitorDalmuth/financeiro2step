@@ -88,6 +88,9 @@ h1{font-family:var(--disp);font-size:24px;font-weight:600;letter-spacing:-.025em
 .btn:disabled{opacity:.55;cursor:default}
 .b-ok{background:var(--mint);border-color:var(--mint);color:#06281c}
 .b-aj{color:var(--coral);border-color:rgba(251,113,133,.5)}
+.legenda{background:var(--slab2,rgba(255,255,255,.04));border:1px solid var(--line,rgba(255,255,255,.1));border-radius:10px;padding:10px 12px;font-size:13.5px;margin-top:10px;line-height:1.55}
+.legenda b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.65;margin-bottom:4px}
+.legenda div{white-space:pre-wrap;word-break:break-word}
 .coment{background:var(--coral-dim);border:1px solid rgba(251,113,133,.35);border-radius:10px;padding:10px 12px;font-size:13px;color:#fecdd3;margin-top:10px;white-space:pre-wrap;line-height:1.5}
 textarea{width:100%;background:var(--slab2);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:96px;resize:vertical;margin-top:10px;line-height:1.5;outline:none}
 textarea:focus{border-color:var(--volt)}
@@ -215,6 +218,7 @@ function dia(d){
     return '<div class="post" id="p_' + p.id + '">' +
       '<div class="post-hd"><b>' + TIPOS[p.tipo] + '</b><span class="pill ' + st.c + '">' + st.n + '</span></div>' +
       midias(p) +
+      (p.legenda ? '<div class="legenda"><b>Legenda</b><div>' + esc(p.legenda) + '</div></div>' : '') +
       (p.status === 'ajuste' && p.comentario ? '<div class="coment"><b>Você pediu:</b> ' + esc(p.comentario) + '</div>' : '') +
       (C.arquivosApagados ? '' :
       '<div class="acoes" id="a_' + p.id + '">' +

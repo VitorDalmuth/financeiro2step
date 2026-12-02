@@ -27,6 +27,7 @@ function publico(cal, nome){
       return {
         id: p.id, data: p.data, tipo: p.tipo, versao: p.versao || 1,
         status: p.status || 'pendente', comentario: p.comentario || '',
+        legenda: p.tipo === 'stories' ? '' : (p.legenda || ''),
         midias: (p.midias || []).map(function(m){ return { url: cal.arquivosApagados ? '' : (m.url || ''), tipo: m.tipo }; }),
         criadoEm: p.criadoEm || ''
       };

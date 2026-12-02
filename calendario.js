@@ -352,6 +352,8 @@ function mCalDia(calId, data){
         '<button class="btn btn-s btn-d" onclick="calExcluirPost(\'' + calId + '\',\'' + p.id + '\')">Excluir</button></div></div>' +
       (p.status === 'ajuste' && p.comentario ? '<div class="note" style="background:var(--coral-dim);border-color:rgba(251,113,133,.35);color:#fda4af;white-space:pre-wrap"><b>O cliente pediu:</b> ' + esc(p.comentario) + '</div>' : '') +
       calMidiasHTML(p.midias) +
+      (p.tipo !== 'stories' ? '<div class="fg mt12" style="margin-bottom:0"><label class="fl">Legenda</label><textarea class="fi" id="k_leg_' + p.id + '" maxlength="2200" rows="3" placeholder="Escreva a legenda do post. O cliente vê junto com o post para aprovar.">' + esc(p.legenda || '') + '</textarea>' +
+        '<div class="flx" style="justify-content:flex-end;margin-top:6px"><button class="btn btn-s" onclick="calSalvaLegenda(\'' + calId + '\',\'' + p.id + '\')">Salvar legenda</button></div></div>' : '') +
       (resp.length ? '<details class="mt12"><summary style="cursor:pointer;font-size:12px;color:var(--mute)">Histórico de respostas (' + resp.length + ')</summary>' +
         resp.map(function(r){
           return '<div style="font-size:12px;margin-top:6px;color:var(--mute)">' + dLabel(String(r.em).slice(0, 10)) + ' · ' + (r.acao === 'aprovar' ? 'aprovou' : 'pediu edição') +
@@ -378,6 +380,7 @@ function mCalPost(calId, data, postId){
       }).join('') + '</div></div>' +
     '<div class="fg"><label class="fl">Material</label><input type="file" class="fi" id="k_arq" accept="' + CAL_TIPOS[p ? p.tipo : 'imagem'].accept + '" ' + (CAL_TIPOS[p ? p.tipo : 'imagem'].multi ? 'multiple' : '') + ' onchange="calPreparaFila()">' +
       '<div class="hint" id="k_dica">' + calDicaTipo(p ? p.tipo : 'imagem') + '</div><div id="k_fila"></div></div>' +
+    '<div class="fg' + ((p ? p.tipo : 'imagem') === 'stories' ? ' hidden' : '') + '" id="k_leg_box"><label class="fl">Legenda</label><textarea class="fi" id="k_leg" maxlength="2200" rows="4" placeholder="Texto que vai na publicação. O cliente vê junto com o post para aprovar.">' + esc((p && p.legenda) || '') + '</textarea></div>' +
     (p ? '<div class="hint">Ao salvar, o material antigo é apagado e o post volta para aprovação do cliente.</div>' : '') +
     '<div id="k_prog" class="hidden"><div style="font-size:12.5px;color:var(--mute)" id="k_prog_t">Enviando...</div><div class="cal-bar"><i id="k_prog_b" style="width:0"></i></div></div>',
     '<button class="btn" id="k_canc" onclick="mCalDia(\'' + calId + '\',\'' + data + '\')">Voltar</button>' +
@@ -401,6 +404,7 @@ function calEscolheTipo(t){
   a.accept = CAL_TIPOS[t].accept;
   a.multiple = CAL_TIPOS[t].multi;
   $('k_dica').textContent = calDicaTipo(t);
+  var lb = $('k_leg_box'); if(lb) lb.classList.toggle('hidden', t === 'stories');   /* stories não tem legenda */
   calLimpaFila(); calFilaRender();
 }
 
@@ -538,6 +542,7 @@ function calSalvaPost(calId, data, postId){
 
   var antigo = postId ? (cal.posts || {})[postId] : null;
   var antigoMidias = antigo ? (antigo.midias || []).slice() : [];
+  var legenda = tipo === 'stories' ? '' : String(($('k_leg') || {}).value || '').trim().slice(0, 2200);
   var pid = postId || uid();
   var total = files.reduce(function(a, f){ return a + f.size; }, 0), feito = 0;
   CAL.enviando = true;
@@ -558,11 +563,11 @@ function calSalvaPost(calId, data, postId){
   fila.then(function(){
     var agora = new Date().toISOString();
     if(antigo){
-      var mud = { tipo: tipo, midias: midias, status: 'pendente', comentario: '', versao: (antigo.versao || 1) + 1, atualizadoEm: agora, atualizadoPor: EMAIL || '' };
+      var mud = { tipo: tipo, midias: midias, legenda: legenda, status: 'pendente', comentario: '', versao: (antigo.versao || 1) + 1, atualizadoEm: agora, atualizadoPor: EMAIL || '' };
       Object.assign(antigo, mud);
       return calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){ return calApagaArquivos(antigoMidias); });
     }
-    var p = { id: pid, data: data, tipo: tipo, midias: midias, status: 'pendente', comentario: '', versao: 1, criadoEm: agora, criadoPor: EMAIL || '' };
+    var p = { id: pid, data: data, tipo: tipo, midias: midias, legenda: legenda, status: 'pendente', comentario: '', versao: 1, criadoEm: agora, criadoPor: EMAIL || '' };
     cal.posts = cal.posts || {};
     cal.posts[pid] = p;
     return save('calendarios/' + calId + '/posts/' + pid, p);
@@ -614,6 +619,23 @@ function calBaixar(calId, pid, bt){
     }).catch(function(){ falhas++; window.open(m.url, '_blank', 'noopener'); })
       .then(function(){ setTimeout(function(){ proximo(i + 1); }, 350); });
   })(0);
+}
+/* legenda do post (menos stories): o cliente vê junto com o post na aprovação.
+   Mudou a legenda de um post aprovado (com confirmação) ou com edição pedida: volta para aprovação. */
+function calSalvaLegenda(calId, pid){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var t = $('k_leg_' + pid), v = String((t && t.value) || '').trim().slice(0, 2200);
+  if(v === (p.legenda || '')) return toast('A legenda não mudou');
+  var mud = { legenda: v, atualizadoEm: new Date().toISOString(), atualizadoPor: EMAIL || '' };
+  if(p.status === 'aprovado'){
+    if(!confirm('Este post já foi aprovado pelo cliente. Mudar a legenda devolve o post para aprovação. Continuar?')) return;
+    mud.status = 'pendente'; mud.comentario = '';
+  }else if(p.status === 'ajuste'){ mud.status = 'pendente'; mud.comentario = ''; }
+  var voltou = !!mud.status;
+  Object.assign(p, mud);
+  calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){
+    toast(voltou ? 'Legenda salva. O post voltou para aprovação.' : 'Legenda salva', 'ok'); mCalDia(calId, p.data); render();
+  }, function(e){ toast((e && e.message) || 'Falhou ao salvar', 'err'); });
 }
 function calExcluirPost(calId, pid){
   var cal = CAL.c[calId], p = (cal.posts || {})[pid];

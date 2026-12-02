@@ -44,6 +44,12 @@ var CAL_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   '.cal-t i{aspect-ratio:1;border-radius:6px;background:var(--slab3) center/cover no-repeat;border:2px solid var(--line2);font-style:normal;font-size:12px;display:flex;align-items:center;justify-content:center;color:var(--ink);overflow:hidden}' +
   '.cal-mais{font-size:10px;color:var(--mute);font-weight:700}' +
   '.cal-post{background:var(--slab2);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}' +
+  '.cal-pub{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--slab);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px}' +
+  '.cal-pubbox{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}' +
+  '.cal-pubpost{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}.cal-pubpost .fi{width:auto;padding:6px 10px;font-size:12.5px}.cal-pubpost .chk{padding:5px 9px;font-size:12px}' +
+  '.cal-contas{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:6px}' +
+  '.cal-conta{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--slab2)}' +
+  '.cal-conta img,.cal-conta i{width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;background:var(--slab3)}' +
   '.cal-car{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}' +
   '.cal-car>*{scroll-snap-align:start;flex:0 0 auto;height:220px;max-width:85%;border-radius:8px;background:#000;object-fit:contain}' +
   '.cal-bar{height:6px;background:var(--slab3);border-radius:6px;overflow:hidden;margin-top:8px}.cal-bar i{display:block;height:100%;background:var(--volt);transition:.2s}' +
@@ -300,6 +306,7 @@ function vCalEditor(cal){
                '<a class="btn" style="text-decoration:none;color:var(--ink)" href="' + esc(calLink(cal)) + '" target="_blank" rel="noopener">Ver como o cliente</a>'
              : '<button class="btn btn-p" onclick="calFinaliza(\'' + cal.id + '\')">Finalizar e gerar link</button>') +
   '</div></div>' +
+  calPubBar(cal) +
 
   (cal.arquivosApagados ? '<div class="note">O período acabou há mais de ' + CAL_DIAS_ARQUIVO + ' dias e os arquivos foram apagados. As aprovações continuam registradas.</div>' : '') +
   (!enviado ? '<div class="note" style="background:var(--volt-dim);border-color:rgba(124,92,255,.35);color:#c4b5fd">Rascunho: o cliente ainda não vê nada. Clique nos dias para adicionar os posts e, no fim, em <b>Finalizar e gerar link</b>.</div>' : '') +
@@ -354,6 +361,7 @@ function mCalDia(calId, data){
       calMidiasHTML(p.midias) +
       (p.tipo !== 'stories' ? '<div class="fg mt12" style="margin-bottom:0"><label class="fl">Legenda</label><textarea class="fi" id="k_leg_' + p.id + '" maxlength="2200" rows="3" placeholder="Escreva a legenda do post. O cliente vê junto com o post para aprovar.">' + esc(p.legenda || '') + '</textarea>' +
         '<div class="flx" style="justify-content:flex-end;margin-top:6px"><button class="btn btn-s" onclick="calSalvaLegenda(\'' + calId + '\',\'' + p.id + '\')">Salvar legenda</button></div></div>' : '') +
+      calPubPost(calId, cal, p) +
       (resp.length ? '<details class="mt12"><summary style="cursor:pointer;font-size:12px;color:var(--mute)">Histórico de respostas (' + resp.length + ')</summary>' +
         resp.map(function(r){
           return '<div style="font-size:12px;margin-top:6px;color:var(--mute)">' + dLabel(String(r.em).slice(0, 10)) + ' · ' + (r.acao === 'aprovar' ? 'aprovou' : 'pediu edição') +
@@ -619,6 +627,157 @@ function calBaixar(calId, pid, bt){
     }).catch(function(){ falhas++; window.open(m.url, '_blank', 'noopener'); })
       .then(function(){ setTimeout(function(){ proximo(i + 1); }, 350); });
   })(0);
+}
+/* ---------- publicação no Instagram/Facebook (pelo motor: motor/src/publicar.js) ----------
+   Vínculo cliente -> perfil fica no motor. No post: publicar = { modo: 'auto'|'manual',
+   horario, instagram, facebook } (definido aqui) e publicacao = { status, em, links, erro }
+   (escrito pelo motor). Só publica post aprovado; "Publicar agora" e a configuração
+   ficam para administrador ou responsável por social media. */
+function calMotor(metodo, caminho, corpo){
+  if(MEM) return Promise.reject(new Error('Na demonstração não há publicação'));
+  if(!AUTH || !AUTH.currentUser) return Promise.reject(new Error('Faça login de novo'));
+  return AUTH.currentUser.getIdToken().then(function(tk){
+    return fetch(CAL_MOTOR + caminho, { method: metodo || 'GET', headers: Object.assign({ Authorization: 'Bearer ' + tk }, corpo ? { 'Content-Type': 'application/json' } : {}), body: corpo ? JSON.stringify(corpo) : undefined });
+  }).then(function(r){
+    return r.json().catch(function(){ return { ok: false, erro: 'Resposta inválida do motor (' + r.status + ')' }; })
+      .then(function(j){ if(!r.ok || j.ok === false) throw new Error(j.erro || ('Erro ' + r.status)); return j; });
+  });
+}
+function calPubDados(forcar){
+  if(!forcar && CAL.pub && Date.now() - CAL.pub.em < 120000) return CAL.pub;
+  if(!CAL.pubCarregando){
+    CAL.pubCarregando = true;
+    calMotor('GET', '/api/publicar/vinculos').then(function(j){
+      var m = {}; (j.itens || []).forEach(function(v){ m[v.cliente_2step] = v; });
+      CAL.pub = { em: Date.now(), vinc: m, pode: !!j.pode_publicar };
+    }, function(e){ CAL.pub = { em: Date.now(), vinc: {}, pode: false, erro: e.message }; })
+      .then(function(){ CAL.pubCarregando = false; if(VIEW === 'cal') render(); });
+  }
+  return CAL.pub || null;
+}
+function calPubBar(cal){
+  var d = calPubDados();
+  if(!d) return '<div class="hint mb12">Carregando a publicação…</div>';
+  if(d.erro) return '<div class="hint mb12">Publicação indisponível: ' + esc(d.erro) + '</div>';
+  var v = d.vinc[cal.clienteId];
+  return '<div class="cal-pub mb12"><span>' + (v ? 'Publica em <b>' + (v.instagram ? '@' + esc(v.instagram) : 'sem Instagram') + '</b>' + (v.pagina ? ' · Página <b>' + esc(v.pagina) + '</b>' : '')
+      : '<span class="sub" style="margin:0">Perfil do cliente não vinculado: os posts não são publicados pelo sistema.</span>') + '</span>' +
+    (euSouAdmin() ? '<button class="btn btn-s" onclick="mCalVincula(\'' + esc(cal.clienteId) + '\')">' + (v ? 'Trocar perfil' : 'Vincular perfil') + '</button>' : '') + '</div>';
+}
+function mCalVincula(cid){
+  modal('Vincular perfil · ' + esc((S.clientes[cid] || {}).nome || 'Cliente'), '<div class="empty"><b>Buscando as contas…</b>as Páginas e os perfis que a conexão do Facebook enxerga</div>', '<button class="btn" onclick="fecha()">Fechar</button>');
+  calMotor('GET', '/api/publicar/status?contas=1').then(function(j){
+    CAL.contas = j.contas || [];
+    if((j.permissoes || {}).faltando && j.permissoes.faltando.length) toast('A conexão do Facebook não tem: ' + j.permissoes.faltando.join(', '), 'err');
+    calVinculaLista(cid, '');
+  }, function(e){ fecha(); toast(e.message, 'err'); });
+}
+function calVinculaLista(cid, busca){
+  var q = String(busca || '').toLowerCase(), atual = (CAL.pub && CAL.pub.vinc[cid]) || null;
+  var lista = (CAL.contas || []).filter(function(c){ return !q || String(c.pagina + ' ' + (c.instagram || '')).toLowerCase().indexOf(q) > -1; });
+  var linhas = lista.slice(0, 80).map(function(c){
+    var foto = c.instagram_foto || c.pagina_foto;
+    return '<div class="cal-conta">' + (foto ? '<img src="' + esc(foto) + '" alt="">' : '<i></i>') +
+      '<div style="flex:1;min-width:0"><div class="nm">' + (c.instagram ? '@' + esc(c.instagram) : '<span class="sub" style="margin:0">sem Instagram</span>') + '</div><div class="sub" style="margin:0">Página ' + esc(c.pagina) + '</div></div>' +
+      '<button class="btn btn-s' + (atual && ((c.instagram_id && atual.instagram_id === c.instagram_id) || (!c.instagram_id && atual.pagina_id === c.pagina_id)) ? ' btn-p' : '') + '" onclick="calVinculaEscolhe(\'' + esc(cid) + '\',\'' + esc(c.instagram_id || '') + '\',\'' + esc(c.pagina_id) + '\')">Usar</button></div>';
+  }).join('');
+  modal('Vincular perfil · ' + esc((S.clientes[cid] || {}).nome || 'Cliente'),
+    '<input class="fi mb12" id="cal_vbusca" placeholder="Buscar pelo nome da Página ou do @perfil" value="' + esc(busca || '') + '" oninput="calVinculaLista(\'' + esc(cid) + '\', this.value)">' +
+    '<div class="hint" style="margin-top:-4px">Confira a foto e o @ antes de escolher: é nesse perfil que o calendário vai publicar.</div>' +
+    '<div class="cal-contas">' + (linhas || '<div class="empty"><b>Nada encontrado</b>Só aparecem as contas que a conexão do Facebook enxerga (Saldo Ads › Reconectar Facebook).</div>') + '</div>',
+    (atual ? '<button class="btn btn-d" onclick="calVinculaEscolhe(\'' + esc(cid) + '\',\'\',\'\')">Desvincular</button>' : '') + '<button class="btn" onclick="fecha()">Fechar</button>');
+  var b = $('cal_vbusca'); if(b && busca){ b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
+}
+function calVinculaEscolhe(cid, ig, pag){
+  var c = (CAL.contas || []).filter(function(x){ return ig ? x.instagram_id === ig : x.pagina_id === pag; })[0];
+  if(ig || pag){ if(!confirm('Vincular ' + ((S.clientes[cid] || {}).nome || 'o cliente') + ' a ' + (c && c.instagram ? '@' + c.instagram : 'Página ' + (c ? c.pagina : '')) + '?')) return; }
+  else if(!confirm('Desvincular o perfil? Os posts desse cliente deixam de ser publicados pelo sistema.')) return;
+  calMotor('PUT', '/api/publicar/vinculos/' + encodeURIComponent(cid), ig || pag ? { instagram_id: ig || null, pagina_id: pag || null } : {})
+    .then(function(){ fecha(); toast(ig || pag ? 'Perfil vinculado' : 'Perfil desvinculado', 'ok'); calPubDados(true); render(); }, function(e){ toast(e.message, 'err'); });
+}
+function calHora(iso){ var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às'); }
+function calPubPost(calId, cal, p){
+  var d = CAL.pub; if(!d || !d.vinc) return '';
+  var v = d.vinc[cal.clienteId]; if(!v) return '';
+  var pr = p.publicar || {}, pc = p.publicacao || {}, modo = pr.modo || '', hor = pr.horario || '10:00', stories = p.tipo === 'stories';
+  var st;
+  if(pc.status === 'publicado') st = '<span class="pill p-on">Publicado</span> ' + calHora(pc.em) +
+      (pc.instagram && pc.instagram.permalink ? ' · <a href="' + esc(pc.instagram.permalink) + '" target="_blank" rel="noopener">ver no Instagram</a>' : (pc.instagram && pc.instagram.stories ? ' · ' + pc.instagram.stories + ' story(s) no Instagram' : '')) +
+      (pc.facebook && pc.facebook.permalink ? ' · <a href="' + esc(pc.facebook.permalink) + '" target="_blank" rel="noopener">ver no Facebook</a>' : '') +
+      (pc.erro ? '<div class="sub" style="margin:4px 0 0;color:var(--coral)">' + esc(pc.erro) + '</div>' : '');
+  else if(pc.status === 'publicando') st = '<span class="pill p-av">Publicando…</span>';
+  else if(pc.status === 'erro') st = '<span class="pill p-cr">Falhou</span> <span style="font-size:12px">' + esc(pc.erro || '') + '</span>';
+  else if(modo === 'auto') st = p.status === 'aprovado' ? '<span class="pill p-vl">Agendado</span> ' + dLabel(p.data) + ' às ' + esc(hor) : '<span class="pill p-off">Agendado</span> publica às ' + esc(hor) + ' depois que o cliente aprovar';
+  else if(modo === 'manual') st = '<span class="pill p-off">Publicação manual</span> aparece na agenda da Home no dia';
+  else st = '<span class="sub" style="margin:0">Não publica pelo sistema</span>';
+  var ctrl = '';
+  if(d.pode && pc.status !== 'publicado' && pc.status !== 'publicando'){
+    ctrl = '<div class="cal-pubpost">' +
+      '<select class="fi" id="kp_modo_' + p.id + '"><option value=""' + (!modo ? ' selected' : '') + '>Não publicar pelo sistema</option><option value="auto"' + (modo === 'auto' ? ' selected' : '') + '>Automática no horário</option><option value="manual"' + (modo === 'manual' ? ' selected' : '') + '>Manual (música, figurinhas)</option></select>' +
+      '<input type="time" class="fi" id="kp_hora_' + p.id + '" value="' + esc(hor) + '">' +
+      (v.instagram_id ? '<label class="chk' + (pr.instagram !== false ? ' on' : '') + '"><input type="checkbox" id="kp_ig_' + p.id + '"' + (pr.instagram !== false ? ' checked' : '') + ' onchange="this.parentNode.classList.toggle(\'on\',this.checked)">Instagram</label>' : '') +
+      (v.pagina_id && !stories ? '<label class="chk' + (pr.facebook ? ' on' : '') + '"><input type="checkbox" id="kp_fb_' + p.id + '"' + (pr.facebook ? ' checked' : '') + ' onchange="this.parentNode.classList.toggle(\'on\',this.checked)">Facebook</label>' : '') +
+      '<button class="btn btn-s" onclick="calSalvaPub(\'' + calId + '\',\'' + p.id + '\')">Salvar</button>' +
+      (p.status === 'aprovado' ? '<button class="btn btn-s btn-p" id="kp_agora_' + p.id + '" onclick="calPublicaAgora(\'' + calId + '\',\'' + p.id + '\')">Publicar agora</button>' : '') + '</div>';
+  }
+  if(d.pode && pc.status === 'erro' && p.status === 'aprovado' && !ctrl) ctrl = '<div class="cal-pubpost"><button class="btn btn-s btn-p" onclick="calPublicaAgora(\'' + calId + '\',\'' + p.id + '\')">Tentar de novo</button></div>';
+  return '<div class="cal-pubbox"><div class="fl" style="margin-bottom:4px">Publicação</div><div style="font-size:12.5px">' + st + '</div>' + ctrl + '</div>';
+}
+function calSalvaPub(calId, pid){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var modo = $('kp_modo_' + pid).value, hor = $('kp_hora_' + pid).value, ig = $('kp_ig_' + pid), fb = $('kp_fb_' + pid);
+  var pr = { modo: modo, horario: hor || '10:00', instagram: ig ? ig.checked : false, facebook: fb ? fb.checked : false, por: EMAIL || '', em: new Date().toISOString() };
+  if(modo === 'auto'){
+    if(!/^\d{2}:\d{2}$/.test(pr.horario)) return toast('Escolha o horário', 'err');
+    if(!pr.instagram && !pr.facebook) return toast('Marque Instagram e/ou Facebook', 'err');
+    var quando = new Date(p.data + 'T' + pr.horario + ':00-03:00');
+    if(quando < new Date() && !confirm('Esse horário já passou. Se o post estiver aprovado, ele é publicado no próximo minuto. Continuar?')) return;
+  }
+  p.publicar = pr;
+  var mud = { publicar: pr }; if((p.publicacao || {}).status === 'erro'){ mud.publicacao = null; p.publicacao = null; }
+  calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){
+    toast(modo === 'auto' ? 'Agendado' : (modo === 'manual' ? 'Marcado como publicação manual' : 'Não será publicado pelo sistema'), 'ok'); mCalDia(calId, p.data);
+  }, function(e){ toast(e.message, 'err'); });
+}
+function calPublicaAgora(calId, pid){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var v = CAL.pub && CAL.pub.vinc[cal.clienteId]; if(!v) return;
+  var ig = $('kp_ig_' + pid), fb = $('kp_fb_' + pid);
+  var pr = Object.assign({}, p.publicar || {}, { instagram: ig ? ig.checked : (p.publicar || {}).instagram !== false, facebook: fb ? fb.checked : !!(p.publicar || {}).facebook });
+  if(!pr.instagram && !pr.facebook) return toast('Marque Instagram e/ou Facebook', 'err');
+  if(!confirm('Publicar agora' + (pr.instagram && v.instagram ? ' em @' + v.instagram : '') + (pr.facebook && v.pagina ? (pr.instagram ? ' e' : '') + ' na Página ' + v.pagina : '') + '?\n\nO post vai ao ar imediatamente.')) return;
+  var b = $('kp_agora_' + pid); if(b){ b.disabled = true; b.textContent = 'Publicando…'; }
+  calUpd('calendarios/' + calId + '/posts/' + pid + '/publicar', Object.assign(pr, { por: EMAIL || '', em: new Date().toISOString() })).then(function(){
+    toast('Publicando… vídeos podem levar alguns minutos', 'ok');
+    return calMotor('POST', '/api/publicar/agora', { cal_id: calId, post_id: pid });
+  }).then(function(){ toast('Post publicado', 'ok'); mCalDia(calId, p.data); },
+    function(e){ toast(e.message, 'err'); if(b){ b.disabled = false; b.textContent = 'Publicar agora'; } mCalDia(calId, p.data); });
+}
+/* publicação manual (música, figurinhas): post aprovado vira tarefa na agenda da Home
+   (sem responsável = aparece para os administradores). Marcar feita = publicado. */
+function calManuaisDoDia(data){
+  calLiga();
+  var out = [];
+  Object.keys(CAL.c || {}).forEach(function(cid){
+    var cal = CAL.c[cid]; if(!cal || cal.arquivosApagados) return;
+    var ps = cal.posts || {};
+    Object.keys(ps).forEach(function(pid){
+      var p = ps[pid]; if(!p || p.data !== data || p.status !== 'aprovado' || (p.publicar || {}).modo !== 'manual') return;
+      var pc = p.publicacao || {};
+      out.push({ q: 'cal', chave: 'c_' + cid + '_' + pid, clienteId: cal.clienteId, cliente: calNomeCliente(cal),
+        titulo: 'Publicar ' + ((CAL_TIPOS[p.tipo] || {}).n || 'post').toLowerCase() + ' manualmente' + ((p.publicar || {}).horario ? ' às ' + p.publicar.horario : ''),
+        resp: '', data: data, feita: pc.status === 'publicado' ? { em: pc.em, por: pc.por || '' } : null });
+    });
+  });
+  return out;
+}
+function calMarcaManual(chave, feito){
+  var m = /^c_([^_]+)_([^_]+)$/.exec(String(chave)); if(!m) return;
+  var cal = CAL.c[m[1]], p = cal && (cal.posts || {})[m[2]]; if(!p) return;
+  var val = feito ? { status: 'publicado', manual: true, em: new Date().toISOString(), por: EMAIL || '' } : null;
+  p.publicacao = val;
+  (val ? calUpd('calendarios/' + m[1] + '/posts/' + m[2], { publicacao: val }) : calUpd('calendarios/' + m[1] + '/posts/' + m[2], { publicacao: null }))
+    .then(function(){ if(feito) toast('Post marcado como publicado', 'ok'); render(); }, function(e){ toast(e.message, 'err'); });
 }
 /* legenda do post (menos stories): o cliente vê junto com o post na aprovação.
    Mudou a legenda de um post aprovado (com confirmação) ou com edição pedida: volta para aprovação. */

@@ -21,7 +21,7 @@
 
 var HOME = { agenda: 'eu' };
 var HOME_ATRASO_DIAS = 7;   /* atrasadas: o que ficou para trás nos últimos 7 dias */
-var HOME_ORIGEM = { social: 'Social media', trafego: 'Tráfego', rel: 'Relatórios', pessoal: 'Avulsa' };
+var HOME_ORIGEM = { social: 'Social media', trafego: 'Tráfego', rel: 'Relatórios', pessoal: 'Avulsa', cal: 'Calendário' };
 
 /* estilos só deste módulo */
 (function(){
@@ -74,6 +74,8 @@ function homeDoDia(data){
     /* tarefa com responsável próprio vai para ele; senão, para o responsável da frente */
     tarDoDia(data, q).forEach(function(t){ out.push(Object.assign({}, t, { q: q, data: data, resp: t.resp || (q === 'pessoal' ? '' : r[q] || ''), resps: t.resp ? [t.resp] : (q === 'pessoal' ? [] : ckRespLista(q)) })); });
   });
+  /* posts do calendário marcados como publicação manual (aparecem para os administradores) */
+  if(typeof calManuaisDoDia === 'function') calManuaisDoDia(data).forEach(function(t){ out.push(Object.assign(t, { resps: [] })); });
   return out;
 }
 function homeVisivel(t){
@@ -95,6 +97,7 @@ function homeAgenda(){
 /* marca a tarefa no quadro certo */
 function homeMarca(q, data, chave, feito, auto){
   if(q === 'rel') return ckRotinaMarca(data, chave, feito, auto);
+  if(q === 'cal') return calMarcaManual(chave, feito);
   TAR.q = q;
   tarMarca(data, chave, feito);
 }

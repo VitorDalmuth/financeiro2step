@@ -51,6 +51,7 @@ function tarefasDoDia(data, base, comRotinas){
     Object.keys(base.clientes || {}).forEach(function(cid){
       var c = base.clientes[cid];
       if(!c || !c.socialMedia || c.status === 'encerrado') return;
+      if(c.socialMediaDesde && data < c.socialMediaDesde) return;   /* antes da ativação do social media */
       var r = (base.rotinas || {})[cid] || {};
       if(r.pausado) return;
       var itens = r.editado ? (r.itens || {}) : PADRAO;

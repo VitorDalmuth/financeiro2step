@@ -1338,6 +1338,13 @@ function saveCliente(id){
     custosDiretos: (id && S.clientes[id] && S.clientes[id].custosDiretos) || []
   };
   if(c.status === 'aviso' && !c.dataAviso) c.dataAviso = hoje();
+  /* data em que o Social media foi ativado: a rotina de tarefas do cliente só conta dali em diante.
+     Cliente que já era de social media mantém a data que tinha (ou nenhuma, como antes). */
+  var antes = id && S.clientes[id];
+  if(c.socialMedia){
+    if(antes && antes.socialMedia){ if(antes.socialMediaDesde) c.socialMediaDesde = antes.socialMediaDesde; }
+    else c.socialMediaDesde = hoje();
+  }
   setCliente(c); fecha(); render();
   toast(id ? 'Cliente atualizado' : 'Cliente cadastrado', 'ok');
 }

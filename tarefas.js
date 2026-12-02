@@ -113,6 +113,7 @@ function tarDoDia(data, q){
   var inicio = (D.config || {}).inicio || (MEM ? '' : tarHoje());
   if(TAR_Q[q].rotinas && (!inicio || data >= inicio)){
     tarClientesSocial().forEach(function(c){
+      if(c.socialMediaDesde && data < c.socialMediaDesde) return;   /* antes da ativação do social media */
       var r = tarRotina(c.id);
       if(r.pausado) return;
       Object.keys(r.itens).forEach(function(k){

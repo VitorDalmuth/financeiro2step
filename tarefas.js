@@ -123,6 +123,16 @@ function tarDoDia(data, q){
       });
     });
   }
+  /* tarefas fixas para TODOS OS CLIENTES (config/fixasTodos: { desde, itens: { id: { titulo, dias:[1..7] } } }) */
+  var ftz = (D.config || {}).fixasTodos;
+  if(ftz && ftz.itens && (!ftz.desde || data >= ftz.desde)){
+    Object.keys(ftz.itens).forEach(function(k){
+      var it = ftz.itens[k];
+      if(!it || (it.dias || []).indexOf(d) < 0) return;
+      var ch = 'r_todos_' + k;
+      if(!exc[ch]) out.push({ chave: ch, clienteId: '*', cliente: 'TODOS OS CLIENTES', titulo: it.titulo || 'Tarefa', fixa: true });
+    });
+  }
   var av = D.avulsas || {};
   Object.keys(av).forEach(function(k){
     var a = av[k];

@@ -62,6 +62,16 @@ function tarefasDoDia(data, base, comRotinas){
       });
     });
   }
+  /* tarefas fixas para TODOS OS CLIENTES (config/fixasTodos), em qualquer quadro */
+  var ftz = (base.config || {}).fixasTodos;
+  if(ftz && ftz.itens && (!ftz.desde || data >= ftz.desde)){
+    Object.keys(ftz.itens).forEach(function(k){
+      var it = ftz.itens[k];
+      if(!it || (it.dias || []).indexOf(d) < 0) return;
+      var ch = 'r_todos_' + k;
+      if(!exc[ch]) out.push({ chave: ch, clienteId: '*', cliente: 'TODOS OS CLIENTES', titulo: it.titulo || 'Tarefa', fixa: true });
+    });
+  }
   Object.keys(base.avulsas || {}).forEach(function(k){
     var a = base.avulsas[k];
     if(!a || a.data !== data) return;

@@ -79,6 +79,13 @@ var RAS_WEBHOOK_EVENTOS = [['lead.criado', 'Nova conversa'], ['lead.origem', 'Or
   '.ras-row{cursor:pointer}.ras-row td{vertical-align:top}' +
   '.ras-et{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:7px;border:1px solid var(--line);background:var(--slab2);font-size:12px;font-weight:600;cursor:pointer}' +
   '.ras-et:hover{border-color:var(--volt)}.ras-et.v{color:var(--mint)}.ras-et.p{color:var(--coral)}' +
+  /* cor de cada etapa: contato cinza, intermediárias em sequência, venda verde, perdido vermelho */
+  '.rk0{--ec:#94A3B8}.rk1{--ec:#FBBF24}.rk2{--ec:#38BDF8}.rk3{--ec:#A78BFA}.rk4{--ec:#F472B6}.rk5{--ec:#FB923C}.rk6{--ec:#2DD4BF}.rk7{--ec:#A3E635}.rkv{--ec:#34D399}.rkp{--ec:#FB7185}' +
+  'html[data-tema=claro] .rk0{--ec:#475569}html[data-tema=claro] .rk1{--ec:#B45309}html[data-tema=claro] .rk2{--ec:#0369A1}html[data-tema=claro] .rk3{--ec:#6D28D9}html[data-tema=claro] .rk4{--ec:#BE185D}html[data-tema=claro] .rk5{--ec:#C2410C}html[data-tema=claro] .rk6{--ec:#0F766E}html[data-tema=claro] .rk7{--ec:#4D7C0F}html[data-tema=claro] .rkv{--ec:#047857}html[data-tema=claro] .rkp{--ec:#BE123C}' +
+  '.ras-et.rk{color:var(--ec);border-color:color-mix(in srgb,var(--ec) 45%,transparent);background:color-mix(in srgb,var(--ec) 14%,transparent)}' +
+  '.ras-et.rk:hover{border-color:var(--ec)}' +
+  '.ras-kh.rk{border-top:3px solid var(--ec)}.ras-kh.rk>span:first-child{color:var(--ec)}' +
+  '.ras-ec{color:var(--ec);font-weight:600}.ras-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ec);margin-right:7px;vertical-align:1px}' +
   '.ras-ov{position:fixed;inset:0;background:rgba(6,8,12,.7);backdrop-filter:blur(2px);z-index:800;display:flex;justify-content:flex-end}' +
   '.ras-dr{width:100%;max-width:520px;height:100%;background:var(--slab);border-left:1px solid var(--line2);display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(0,0,0,.5)}' +
   '.ras-dr.lg{max-width:760px}.ras-drh{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}.ras-drh .t{font-family:var(--disp);font-size:16px;font-weight:600}' +
@@ -159,8 +166,16 @@ function rasOrigemCel(l){
   var sub = l.campanha_nome ? esc(l.campanha_nome) : (o.s || '');
   return '<span class="pill ' + g.c + '">' + esc(o.n) + '</span>' + (sub ? '<div class="sub">' + sub + '</div>' : '');
 }
+/* cor fixa da etapa pela posição no funil do cliente (classes .rk0–.rk7, .rkv, .rkp) */
+function rasCorEtapa(tipo, ordem){
+  if(tipo === 'venda') return 'rk rkv';
+  if(tipo === 'perdido') return 'rk rkp';
+  if(tipo === 'contato') return 'rk rk0';
+  var o = Number(ordem); if(!isFinite(o) || o < 2) o = 2;
+  return 'rk rk' + (1 + ((o - 2) % 7));
+}
 function rasEtapaBtn(l){
-  var cls = l.etapa_tipo === 'venda' ? 'v' : (l.etapa_tipo === 'perdido' ? 'p' : '');
+  var cls = rasCorEtapa(l.etapa_tipo, l.etapa_ordem);
   return '<button class="ras-et ' + cls + '" onclick="event.stopPropagation();rasMenuEtapa(' + l.id + ',\'' + esc(l.etapa) + '\')">' + esc(l.etapa_nome || l.etapa) + ' ▾</button>' + (l.valor ? '<div class="sub mono">' + brl(l.valor) + '</div>' : '');
 }
 function rasErro(c){ return c && c.erro ? '<div class="note">Não consegui falar com o motor: ' + esc(c.erro) + ' <button class="btn btn-s" onclick="rasRecarrega()">Tentar de novo</button></div>' : ''; }
@@ -302,7 +317,7 @@ function vRasLeads(){
 function rasKanban(its, et){
   return '<div class="ras-kb">' + et.map(function(e){
     var col = its.filter(function(l){ return l.etapa === e.slug; });
-    return '<div class="ras-kc"><div class="ras-kh"><span>' + esc(e.nome) + '</span><span class="mono" style="color:var(--mute)">' + col.length + '</span></div><div class="ras-kl">' +
+    return '<div class="ras-kc"><div class="ras-kh ' + rasCorEtapa(e.tipo, e.ordem) + '"><span>' + esc(e.nome) + '</span><span class="mono" style="color:var(--mute)">' + col.length + '</span></div><div class="ras-kl">' +
       (col.map(function(l){ var o = RAS_ORIGEM[l.origem] || { g: 'nao' }; return '<div class="ras-ki" onclick="rasAbreLead(' + l.id + ')"><div class="nm">' + esc(rasNome(l) || rasFone(l.telefone) || 'Contato') + '</div><div class="sub mono">' + rasFone(l.telefone) + '</div><div style="margin-top:5px;display:flex;justify-content:space-between;align-items:center"><span class="pill ' + RAS_GRUPO[o.g].c + '">' + esc(RAS_GRUPO[o.g].n) + '</span><span class="sub">' + rasQ(l.ultima_mensagem_em) + '</span></div>' + (l.valor ? '<div class="sub mono pos">' + brl(l.valor) + '</div>' : '') + '</div>'; }).join('') || '<div class="sub" style="padding:10px;text-align:center">vazio</div>') + '</div></div>';
   }).join('') + '</div>';
 }
@@ -349,7 +364,7 @@ function rasAbreLead(id){
       (od.link ? '<b>Link rastreável</b><span>' + esc(od.link_nome || od.link) + ' <span class="mono">#' + esc(od.codigo) + '</span></span>' : '') +
       (od.utm && Object.keys(od.utm).length ? Object.keys(od.utm).map(function(k){ return '<b>' + esc(k) + '</b><span class="mono">' + esc(od.utm[k]) + '</span>'; }).join('') : '') + (od.gclid ? '<b>GCLID</b><span class="mono" style="word-break:break-all">' + esc(od.gclid) + '</span>' : '') + (od.fbclid ? '<b>FBCLID</b><span class="mono" style="word-break:break-all">' + esc(String(od.fbclid).slice(0, 40)) + '…</span>' : '') +
       '</div>' +
-      '<div class="ras-sec">Jornada</div><div class="ras-kv"><b>Etapa atual</b><span>' + esc(l.etapa_nome || l.etapa) + (l.valor ? ' · ' + brl(l.valor) : '') + '</span><b>Primeiro contato</b><span>' + rasQ(l.primeiro_contato_em) + '</span><b>Última mensagem</b><span>' + rasQ(l.ultima_mensagem_em) + '</span><b>1ª resposta</b><span>' + (l.primeira_resposta_em ? rasQ(l.primeira_resposta_em) + ' <span class="sub">(' + rasDur((new Date(l.primeira_resposta_em) - new Date(l.primeiro_contato_em)) / 1000) + ')</span>' : (l.origem === 'ativo' ? '—' : '<span class="warn">aguardando</span>')) + '</span><b>Mensagens</b><span>' + l.msgs_recebidas + ' recebidas · ' + l.msgs_enviadas + ' enviadas</span></div>' +
+      '<div class="ras-sec">Jornada</div><div class="ras-kv"><b>Etapa atual</b><span><span class="ras-ec ' + rasCorEtapa(l.etapa_tipo, l.etapa_ordem) + '"><i class="ras-dot"></i>' + esc(l.etapa_nome || l.etapa) + '</span>' + (l.valor ? ' · ' + brl(l.valor) : '') + '</span><b>Primeiro contato</b><span>' + rasQ(l.primeiro_contato_em) + '</span><b>Última mensagem</b><span>' + rasQ(l.ultima_mensagem_em) + '</span><b>1ª resposta</b><span>' + (l.primeira_resposta_em ? rasQ(l.primeira_resposta_em) + ' <span class="sub">(' + rasDur((new Date(l.primeira_resposta_em) - new Date(l.primeiro_contato_em)) / 1000) + ')</span>' : (l.origem === 'ativo' ? '—' : '<span class="warn">aguardando</span>')) + '</span><b>Mensagens</b><span>' + l.msgs_recebidas + ' recebidas · ' + l.msgs_enviadas + ' enviadas</span></div>' +
       '<div class="ras-sec">Histórico</div>' + (evs.map(function(e){
         var dd = e.dados || {};
         var txt = e.tipo === 'lead' ? 'Entrou no funil (' + esc((RAS_ORIGEM[dd.origem] || {}).n || 'origem') + ')' : e.tipo === 'origem' ? 'Origem identificada: ' + esc((RAS_ORIGEM[dd.para] || {}).n || '') : (e.tipo === 'venda' ? 'Venda' : 'Etapa') + ': <b>' + esc(dd.nome || e.etapa) + '</b>' + (e.valor ? ' · ' + brl(e.valor) : '') + ' <span class="sub">' + (dd.por === 'frase' ? 'frase gatilho' : (dd.por === 'auto' ? 'automático' : 'por ' + esc(dd.por || ''))) + '</span>';
@@ -534,7 +549,7 @@ function vRasJornada(){
   return h + '<div class="tw"><div class="tsc"><table><thead><tr><th>Ordem no Funil</th><th>Nome da Etapa</th><th>Tipo</th><th>Frase gatilho</th><th>Evento de Conversão</th><th class="tr">Conversas</th><th>Ações</th></tr></thead><tbody>' +
     et.map(function(e, i){
       return '<tr><td class="mono">' + e.ordem + ' <button class="ib" title="Subir" ' + (i === 0 ? 'disabled' : '') + ' onclick="rasMoveEtapa(' + i + ',-1)">↑</button><button class="ib" title="Descer" ' + (i === et.length - 1 ? 'disabled' : '') + ' onclick="rasMoveEtapa(' + i + ',1)">↓</button></td>' +
-        '<td><div class="nm">' + esc(e.nome) + '</div><div class="sub mono">' + esc(e.slug) + '</div></td><td><span class="pill ' + (e.tipo === 'venda' ? 'p-on' : (e.tipo === 'perdido' ? 'p-cr' : (e.tipo === 'contato' ? 'p-cy' : 'p-vl'))) + '">' + RAS_TIPO_ETAPA[e.tipo] + '</span></td>' +
+        '<td><div class="nm"><span class="' + rasCorEtapa(e.tipo, e.ordem) + '"><i class="ras-dot"></i></span>' + esc(e.nome) + '</div><div class="sub mono">' + esc(e.slug) + '</div></td><td><span class="pill ' + (e.tipo === 'venda' ? 'p-on' : (e.tipo === 'perdido' ? 'p-cr' : (e.tipo === 'contato' ? 'p-cy' : 'p-vl'))) + '">' + RAS_TIPO_ETAPA[e.tipo] + '</span></td>' +
         '<td class="mono">' + (e.frase ? esc(e.frase) : '<span class="sub">—</span>') + '</td><td>' + (e.evento_meta ? '<span class="pill p-cy">Meta · ' + esc(e.evento_meta) + '</span>' : '<span class="sub">—</span>') + (e.evento_google ? ' <span class="pill p-av">Google · ' + esc(e.evento_google) + '</span>' : '') + '</td>' +
         '<td class="tr mono">' + e.leads + '</td><td><div class="lk-a"><button class="ib" onclick="rasEditaEtapa(' + e.id + ')">✎</button>' + (euSouAdmin() ? '<button class="ib d" onclick="rasApagaEtapa(' + e.id + ')">×</button>' : '') + '</div></td></tr>';
     }).join('') + '</tbody></table></div><div class="mtot"><div class="sub">A frase gatilho é digitada pelo atendente dentro da conversa. Para venda, escreva o valor depois da frase, por exemplo <b class="mono">#venda 1500</b>. A primeira etapa (primeiro contato) é automática.</div></div></div>';

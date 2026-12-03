@@ -661,39 +661,69 @@ function calPubBar(cal){
   if(d.erro) return '<div class="hint mb12">Publicação indisponível: ' + esc(d.erro) + '</div>';
   var v = d.vinc[cal.clienteId];
   return '<div class="cal-pub mb12"><span>' + (v ? 'Publica em <b>' + (v.instagram ? '@' + esc(v.instagram) : 'sem Instagram') + '</b>' + (v.pagina ? ' · Página <b>' + esc(v.pagina) + '</b>' : '')
-      : '<span class="sub" style="margin:0">Perfil do cliente não vinculado: os posts não são publicados pelo sistema.</span>') + '</span>' +
-    (euSouAdmin() ? '<button class="btn btn-s" onclick="mCalVincula(\'' + esc(cal.clienteId) + '\')">' + (v ? 'Trocar perfil' : 'Vincular perfil') + '</button>' : '') + '</div>';
+      : '<span class="sub" style="margin:0">Perfil do cliente não vinculado: os posts não são publicados pelo sistema.' + (euSouAdmin() ? ' Vincule no cadastro do cliente (Clientes › editar).' : '') + '</span>') + '</span></div>';
 }
-function mCalVincula(cid){
-  modal('Vincular perfil · ' + esc((S.clientes[cid] || {}).nome || 'Cliente'), '<div class="empty"><b>Buscando as contas…</b>as Páginas e os perfis que a conexão do Facebook enxerga</div>', '<button class="btn" onclick="fecha()">Fechar</button>');
-  calMotor('GET', '/api/publicar/status?contas=1').then(function(j){
-    CAL.contas = j.contas || [];
-    if((j.permissoes || {}).faltando && j.permissoes.faltando.length) toast('A conexão do Facebook não tem: ' + j.permissoes.faltando.join(', '), 'err');
-    calVinculaLista(cid, '');
-  }, function(e){ fecha(); toast(e.message, 'err'); });
+
+/* ---------- perfil para publicação, no cadastro do cliente (Clientes › editar) ----------
+   Vale para todos os calendários do cliente. A escolha grava na hora, sem depender
+   do "Salvar cliente", e não mexe nos outros campos do formulário. */
+function cliPubCarrega(cid){
+  var el = $('c_pub'); if(!el) return;
+  if(!euSouAdmin()){ el.style.display = 'none'; return; }
+  el.innerHTML = '<label class="fl">Perfil para publicação</label><div class="hint" style="margin-top:0">Carregando…</div>';
+  calMotor('GET', '/api/publicar/vinculos').then(function(j){
+    var m = {}; (j.itens || []).forEach(function(v){ m[v.cliente_2step] = v; });
+    CAL.pub = { em: Date.now(), vinc: m, pode: !!j.pode_publicar };
+    cliPubMostra(cid);
+  }, function(e){ var x = $('c_pub'); if(x) x.innerHTML = '<label class="fl">Perfil para publicação</label><div class="hint" style="margin-top:0">Indisponível: ' + esc(e.message) + '</div>'; });
 }
-function calVinculaLista(cid, busca){
+function cliPubMostra(cid){
+  var el = $('c_pub'); if(!el) return;
+  var v = (CAL.pub && CAL.pub.vinc[cid]) || null, foto = v && v.instagram_foto;
+  el.innerHTML = '<label class="fl">Perfil para publicação</label>' +
+    '<div class="cal-conta">' + (v ? (foto ? '<img src="' + esc(foto) + '" alt="">' : '<i></i>') +
+        '<div style="flex:1;min-width:0"><div class="nm">' + (v.instagram ? '@' + esc(v.instagram) : '<span class="sub" style="margin:0">sem Instagram</span>') + '</div><div class="sub" style="margin:0">' + (v.pagina ? 'Página ' + esc(v.pagina) : 'sem Página') + '</div></div>' +
+        '<button class="btn btn-s" onclick="cliPubEscolher(\'' + esc(cid) + '\')">Trocar</button><button class="btn btn-s btn-d" onclick="cliPubGrava(\'' + esc(cid) + '\',\'\',\'\')">Desvincular</button>'
+      : '<div style="flex:1;min-width:0" class="sub">Sem perfil vinculado: os posts do calendário não são publicados pelo sistema.</div><button class="btn btn-s" onclick="cliPubEscolher(\'' + esc(cid) + '\')">Vincular perfil</button>') +
+    '</div><div class="hint">Vale para todos os calendários do cliente, inclusive os que forem criados depois.</div>';
+}
+function cliPubEscolher(cid){
+  var el = $('c_pub'); if(!el) return;
+  el.innerHTML = '<label class="fl">Perfil para publicação</label><div class="hint" style="margin-top:0">Buscando as Páginas e os perfis que a conexão do Facebook enxerga…</div>';
+  var pronto = CAL.contas && CAL.contasEm && Date.now() - CAL.contasEm < 30 * 60000 ? Promise.resolve(CAL.contas) :
+    calMotor('GET', '/api/publicar/status?contas=1').then(function(j){
+      if((j.permissoes || {}).faltando && j.permissoes.faltando.length) toast('A conexão do Facebook não tem: ' + j.permissoes.faltando.join(', '), 'err');
+      CAL.contas = j.contas || []; CAL.contasEm = Date.now(); return CAL.contas;
+    });
+  pronto.then(function(){
+    var x = $('c_pub'); if(!x) return;
+    x.innerHTML = '<label class="fl">Perfil para publicação</label>' +
+      '<input class="fi mb12" id="c_pub_busca" placeholder="Buscar pelo nome da Página ou do @perfil" oninput="cliPubLista(\'' + esc(cid) + '\', this.value)">' +
+      '<div class="hint" style="margin-top:-4px">Confira a foto e o @ antes de escolher: é nesse perfil que o calendário vai publicar.</div>' +
+      '<div class="cal-contas" id="c_pub_lista" style="max-height:34vh"></div>' +
+      '<div class="flx mt12"><button class="btn btn-s" onclick="cliPubMostra(\'' + esc(cid) + '\')">Cancelar</button></div>';
+    cliPubLista(cid, '');
+    var b = $('c_pub_busca'); if(b) b.focus();
+  }, function(e){ toast(e.message, 'err'); cliPubMostra(cid); });
+}
+function cliPubLista(cid, busca){
+  var el = $('c_pub_lista'); if(!el) return;
   var q = String(busca || '').toLowerCase(), atual = (CAL.pub && CAL.pub.vinc[cid]) || null;
   var lista = (CAL.contas || []).filter(function(c){ return !q || String(c.pagina + ' ' + (c.instagram || '')).toLowerCase().indexOf(q) > -1; });
-  var linhas = lista.slice(0, 80).map(function(c){
-    var foto = c.instagram_foto || c.pagina_foto;
+  el.innerHTML = lista.slice(0, 80).map(function(c){
+    var foto = c.instagram_foto || c.pagina_foto, eh = atual && ((c.instagram_id && atual.instagram_id === c.instagram_id) || (!c.instagram_id && atual.pagina_id === c.pagina_id));
     return '<div class="cal-conta">' + (foto ? '<img src="' + esc(foto) + '" alt="">' : '<i></i>') +
       '<div style="flex:1;min-width:0"><div class="nm">' + (c.instagram ? '@' + esc(c.instagram) : '<span class="sub" style="margin:0">sem Instagram</span>') + '</div><div class="sub" style="margin:0">Página ' + esc(c.pagina) + '</div></div>' +
-      '<button class="btn btn-s' + (atual && ((c.instagram_id && atual.instagram_id === c.instagram_id) || (!c.instagram_id && atual.pagina_id === c.pagina_id)) ? ' btn-p' : '') + '" onclick="calVinculaEscolhe(\'' + esc(cid) + '\',\'' + esc(c.instagram_id || '') + '\',\'' + esc(c.pagina_id) + '\')">Usar</button></div>';
-  }).join('');
-  modal('Vincular perfil · ' + esc((S.clientes[cid] || {}).nome || 'Cliente'),
-    '<input class="fi mb12" id="cal_vbusca" placeholder="Buscar pelo nome da Página ou do @perfil" value="' + esc(busca || '') + '" oninput="calVinculaLista(\'' + esc(cid) + '\', this.value)">' +
-    '<div class="hint" style="margin-top:-4px">Confira a foto e o @ antes de escolher: é nesse perfil que o calendário vai publicar.</div>' +
-    '<div class="cal-contas">' + (linhas || '<div class="empty"><b>Nada encontrado</b>Só aparecem as contas que a conexão do Facebook enxerga (Saldo Ads › Reconectar Facebook).</div>') + '</div>',
-    (atual ? '<button class="btn btn-d" onclick="calVinculaEscolhe(\'' + esc(cid) + '\',\'\',\'\')">Desvincular</button>' : '') + '<button class="btn" onclick="fecha()">Fechar</button>');
-  var b = $('cal_vbusca'); if(b && busca){ b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
+      '<button class="btn btn-s' + (eh ? ' btn-p' : '') + '" onclick="cliPubGrava(\'' + esc(cid) + '\',\'' + esc(c.instagram_id || '') + '\',\'' + esc(c.pagina_id) + '\')">Usar</button></div>';
+  }).join('') || '<div class="empty"><b>Nada encontrado</b>Só aparecem as contas que a conexão do Facebook enxerga (Saldo Ads › Reconectar Facebook).</div>';
 }
-function calVinculaEscolhe(cid, ig, pag){
+function cliPubGrava(cid, ig, pag){
   var c = (CAL.contas || []).filter(function(x){ return ig ? x.instagram_id === ig : x.pagina_id === pag; })[0];
-  if(ig || pag){ if(!confirm('Vincular ' + ((S.clientes[cid] || {}).nome || 'o cliente') + ' a ' + (c && c.instagram ? '@' + c.instagram : 'Página ' + (c ? c.pagina : '')) + '?')) return; }
-  else if(!confirm('Desvincular o perfil? Os posts desse cliente deixam de ser publicados pelo sistema.')) return;
+  var nome = (S.clientes[cid] || {}).nome || 'o cliente';
+  if(ig || pag){ if(!confirm('Vincular ' + nome + ' a ' + (c && c.instagram ? '@' + c.instagram : 'Página ' + (c ? c.pagina : '')) + '?')) return; }
+  else if(!confirm('Desvincular o perfil de ' + nome + '? Os posts desse cliente deixam de ser publicados pelo sistema.')) return;
   calMotor('PUT', '/api/publicar/vinculos/' + encodeURIComponent(cid), ig || pag ? { instagram_id: ig || null, pagina_id: pag || null } : {})
-    .then(function(){ fecha(); toast(ig || pag ? 'Perfil vinculado' : 'Perfil desvinculado', 'ok'); calPubDados(true); render(); }, function(e){ toast(e.message, 'err'); });
+    .then(function(){ toast(ig || pag ? 'Perfil vinculado' : 'Perfil desvinculado', 'ok'); cliPubCarrega(cid); }, function(e){ toast(e.message, 'err'); });
 }
 function calHora(iso){ var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às'); }
 function calPubPost(calId, cal, p){

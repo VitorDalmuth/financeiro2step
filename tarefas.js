@@ -19,8 +19,8 @@ var TAR_Q = {
   social: {
     raiz: 'tarefas', v: 'tarefas', menu: 'Tarefas de social media', rotinas: true,
     titulo: 'Tarefas de social media',
-    sub: 'Rotina fixa dos clientes de social media e tarefas avulsas. A social media recebe as tarefas no WhatsApp.',
-    botaoEnvio: 'Receber pendências no WhatsApp'
+    sub: 'Rotina fixa dos clientes de social media e tarefas avulsas. O grupo do WhatsApp recebe as tarefas do dia e as pendências.',
+    botaoEnvio: 'Enviar pendências no grupo'
   },
   trafego: {
     raiz: 'tarefasTrafego', v: 'trafego', menu: 'Tarefas de tráfego', rotinas: false,
@@ -509,10 +509,8 @@ function tarCfgHTML(){
   var horas = ''; for(var h = 6; h <= 12; h++) horas += '<option value="' + h + '"' + (h === hR ? ' selected' : '') + '>' + h + 'h</option>';
   var chips = ''; for(var l = 10; l <= 20; l++) chips += '<button type="button" data-h="' + l + '" class="' + (lemb.indexOf(l) > -1 ? 'on' : '') + '" onclick="this.classList.toggle(\'on\')">' + l + 'h</button>';
   var destino;
-  if(Q.rotinas){
-    destino = '<div class="fg"><label class="fl">Número da social media</label><input class="fi mono" id="t_fone" inputmode="tel" placeholder="5548999999999" value="' + esc(c.fone || '') + '">' +
-      '<div class="hint">Com 55 e DDD, só números. Ela recebe as mensagens pelo mesmo número da Z-API dos alertas de saldo.</div></div>';
-  }else{
+  /* social e tráfego: as mensagens vão para um grupo do WhatsApp (a social media não recebe mais no privado) */
+  {
     var gs = (typeof SAL !== 'undefined' && SAL.grupos) || null, tem = gs && gs.some(function(g){ return g.id === c.grupo; });
     var campo = gs ? '<select class="fi" id="t_grupo"><option value="">Escolha o grupo</option>' +
         (c.grupo && !tem ? '<option value="' + esc(c.grupo) + '" selected>' + esc(c.grupoNome || c.grupo) + '</option>' : '') +
@@ -521,8 +519,9 @@ function tarCfgHTML(){
     destino = '<div class="fg"><label class="fl">Grupo do WhatsApp</label><div class="flx" style="flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:0">' + campo + '</div>' +
       '<button class="btn" type="button" onclick="tarBuscaGrupos()"' + (TAR.ocupado === 'grupos' ? ' disabled' : '') + '>' + (TAR.ocupado === 'grupos' ? 'Buscando...' : 'Buscar grupos') + '</button></div>' +
       (c.grupoNome && !gs ? '<div class="hint">Grupo atual: <b style="color:var(--ink)">' + esc(c.grupoNome) + '</b></div>' : '') +
+      (Q.rotinas && c.fone && !c.grupo ? '<div class="hint" style="color:var(--coral)">Hoje as mensagens ainda vão para o privado (' + esc(c.fone) + '). Escolha o grupo e salve para passar a mandar no grupo.</div>' : '') +
       '<div class="hint">O número da Z-API precisa estar no grupo. Pode ser um grupo diferente do de saldo.</div></div>' +
-      tarViaGrupoHTML(c);
+      (Q.rotinas ? '' : tarViaGrupoHTML(c));
   }
   return '<div class="tw"><div class="tw-hd"><div class="tw-t">WhatsApp ' + (Q.rotinas ? 'da social media' : 'do tráfego') + '</div>' + zst + '</div><div style="padding:16px">' +
     '<label class="chk' + (c.ligado ? ' on' : '') + '" style="margin-bottom:14px"><input type="checkbox" id="t_lig"' + (c.ligado ? ' checked' : '') + ' onchange="this.parentNode.classList.toggle(\'on\',this.checked)">Enviar as tarefas no WhatsApp</label>' +
@@ -530,7 +529,7 @@ function tarCfgHTML(){
     '<div class="fr" style="grid-template-columns:1fr 2fr"><div class="fg"><label class="fl">Resumo do dia às</label><select class="fi" id="t_hres">' + horas + '</select></div>' +
       '<div class="fg"><label class="fl">Lembretes das pendências</label><div class="tar-dias" id="t_lemb">' + chips + '</div></div></div>' +
     '<label class="chk' + (c.diasUteis !== false ? ' on' : '') + '"><input type="checkbox" id="t_uteis"' + (c.diasUteis !== false ? ' checked' : '') + ' onchange="this.parentNode.classList.toggle(\'on\',this.checked)">Só de segunda a sexta</label>' +
-    '<div class="hint mt12">' + (Q.rotinas ? 'Ela recebe' : 'O grupo recebe') + ': o resumo com as tarefas do dia, as pendências em cada lembrete e uma confirmação a cada tarefa marcada como feita. ' +
+    '<div class="hint mt12">O grupo recebe:o resumo com as tarefas do dia, as pendências em cada lembrete e uma confirmação a cada tarefa marcada como feita. ' +
       'O botão "' + Q.botaoEnvio + '", na lista do dia, manda as pendências na hora.</div>' +
     '<div class="flx mt18" style="justify-content:flex-end"><button class="btn" onclick="tarTeste()"' + (TAR.ocupado === 'teste' ? ' disabled' : '') + '>' + (TAR.ocupado === 'teste' ? 'Enviando...' : 'Enviar teste') + '</button>' +
       '<button class="btn btn-p" onclick="tarSalvaCfg()">Salvar</button></div>' +
@@ -538,17 +537,16 @@ function tarCfgHTML(){
 }
 function tarSalvaCfg(silencioso){
   var Q = tarQ(), lig = $('t_lig').checked, extra = {};
-  if(Q.rotinas){
-    var fone = $('t_fone').value.replace(/\D/g, '');
-    if(lig && !/^55\d{10,11}$/.test(fone)){ toast('Número inválido: use 55 + DDD + número, ex. 5548999999999', 'err'); return false; }
-    extra.fone = fone;
-  }else{
+  {
     var g = $('t_grupo'), grupo = String(g.value || '').trim();
     if(lig && !grupo){ toast('Escolha o grupo do WhatsApp', 'err'); return false; }
     extra.grupo = grupo;
     extra.grupoNome = g.tagName === 'SELECT' && g.selectedIndex > 0 ? g.options[g.selectedIndex].text : (tarCfg().grupo === grupo ? (tarCfg().grupoNome || '') : '');
-    extra.viaGrupo = !!($('t_via') && $('t_via').checked);
-    if(extra.viaGrupo && !grupo){ toast('Escolha o grupo antes de ligar as tarefas por mensagem', 'err'); return false; }
+    if(Q.rotinas){ if(grupo) extra.fone = null; }   /* social: com grupo escolhido, para de mandar no privado */
+    else{
+      extra.viaGrupo = !!($('t_via') && $('t_via').checked);
+      if(extra.viaGrupo && !grupo){ toast('Escolha o grupo antes de ligar as tarefas por mensagem', 'err'); return false; }
+    }
   }
   var lemb = [].map.call(document.querySelectorAll('#t_lemb button.on'), function(b){ return +b.dataset.h; });
   var c = Object.assign({}, tarCfg(), extra, { ligado: lig, horaResumo: +$('t_hres').value, lembretes: lemb, diasUteis: $('t_uteis').checked,
@@ -590,7 +588,7 @@ function tarDemo(q){
     var d = addDias(hoje, -i); f[d] = {};
     cs.forEach(function(c){ ['post', 'stories'].forEach(function(k){ if(i !== 3) f[d]['r_' + c.id + '_' + k] = { em: d + 'T14:00:00Z', por: 'social@2step' }; }); });
   }
-  TAR.dados.social = { config: { ligado: true, fone: '5548999999999', horaResumo: 9, lembretes: [12, 15, 18], diasUteis: true, inicio: addDias(hoje, -20) },
+  TAR.dados.social = { config: { ligado: true, grupo: '120363000000000001-group', grupoNome: 'Social media 2STEP', horaResumo: 9, lembretes: [12, 15, 18], diasUteis: true, inicio: addDias(hoje, -20) },
     feitas: f, avulsas: {}, rotinas: {} };
   if(cs[0]) TAR.dados.social.avulsas.demo1 = { clienteId: cs[0].id, titulo: 'Gravar vídeo de bastidores', data: hoje };
   if(cs[1]) TAR.dados.social.rotinas[cs[1].id] = { editado: true, itens: { post: { tipo: 'Post', dias: [2, 4] }, reels: { tipo: 'Reels', dias: [5] } } };

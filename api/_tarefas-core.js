@@ -4,14 +4,15 @@
    Dois quadros com a mesma lógica:
      social  -> tarefas da social media: rotina fixa de cada cliente com
                 Social media marcado (padrão: post seg/qua/sex, stories
-                ter/qui) + avulsas; WhatsApp vai para o número dela.
+                ter/qui) + avulsas; WhatsApp vai para um grupo (antes ia
+                para o número dela: fone, usado só se não houver grupo).
      trafego -> tarefas do tráfego: só as cadastradas dia a dia, cada
                 uma vinculada a um cliente; WhatsApp vai para um grupo.
    Em cada quadro: resumo do dia, pendências nos lembretes, confirmação
    de tarefa concluída e envio na hora pelo botão do painel.
    ------------------------------------------------------------
    Dados (raiz "tarefas" ou "tarefasTrafego"):
-     config               -> fone (social) ou grupo/grupoNome (tráfego),
+     config               -> grupo/grupoNome (fone: antigo, privado da social),
                              horaResumo, lembretes, diasUteis, ligado, inicio
      rotinas/{clienteId}  -> { editado, pausado, itens: { id: { tipo, dias:[1..7] } } }  (só social)
      avulsas/{id}         -> { clienteId, data, titulo, ... }
@@ -26,7 +27,7 @@ var meta = require('./_meta-core');
 
 var ref = core.ref;
 var QUADROS = {
-  social:  { raiz: 'tarefas',        rotinas: true,  nome: 'Tarefas de hoje',            vazio: 'Cadastre o número da social media primeiro' },
+  social:  { raiz: 'tarefas',        rotinas: true,  nome: 'Tarefas de hoje',            vazio: 'Escolha o grupo da social media primeiro' },
   trafego: { raiz: 'tarefasTrafego', rotinas: false, nome: 'Tarefas de tráfego de hoje', vazio: 'Escolha o grupo do tráfego primeiro' }
 };
 var PADRAO = { post: { tipo: 'Post', dias: [1, 3, 5] }, stories: { tipo: 'Stories', dias: [2, 4] } };
@@ -120,7 +121,7 @@ function msgConcluida(t, data, restantes){
     (restantes ? 'Falta' + (restantes > 1 ? 'm ' : ' ') + restantes + ' tarefa' + (restantes > 1 ? 's' : '') + (hoje ? ' hoje.' : ' nesse dia.')
                : '🎉 Todas as tarefas ' + (hoje ? 'de hoje' : 'desse dia') + ' foram concluídas!');
 }
-/* social: número da social media · tráfego: grupo */
+/* grupo do WhatsApp (social e tráfego); fone = configuração antiga da social, só sem grupo */
 function destinoDe(cfg){ var d = cfg.grupo || String(cfg.fone || '').replace(/\D/g, ''); return d ? { canal: 'zapi', destino: d } : null; }
 
 /* ---------- marcar como feita (e avisar no WhatsApp) ---------- */

@@ -216,6 +216,7 @@ function tarVaiMes(k){
 function vTarQuadro(q){
   TAR.q = q;
   tarLiga(q);
+  if(TAR_Q[q].rotinas && typeof calLiga === 'function') calLiga();   /* posts agendados do calendário (selo "Agendado") */
   if(q === 'trafego' && typeof salLiga === 'function') salLiga();
   if(!TAR.dia){ TAR.dia = tarHoje(); TAR.mes = TAR.dia.slice(0, 7); }
   var Q = tarQ();
@@ -234,9 +235,45 @@ function vTarQuadro(q){
 function vTar(){ return vTarQuadro('social'); }
 function vTrf(){ return vTarQuadro('trafego'); }
 
+/* ---------- posts do calendário agendados para o dia (só social media) ----------
+   Mesma regra de api/_publicacao-social.js: mesmo cliente e dia; stories casa com
+   tarefa "Stories"; os outros tipos com tarefa do tipo (Carrossel, Reels, Imagem) ou "Post"/"Feed".
+   Publicado pelo sistema: o servidor dá baixa na tarefa sozinho. */
+function tarNotaPost(titulo, tipo){
+  var t = String(titulo || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if(tipo === 'stories') return /stor/.test(t) ? 3 : 0;
+  if(/stor/.test(t)) return 0;
+  var ch = { carrossel: /carross/, reels: /reel/, imagem: /imagem|foto/ }[tipo];
+  if(ch && ch.test(t)) return 3;
+  return /\bpost|feed|publica/.test(t) ? 2 : 0;
+}
+function tarAgendados(dia, ts){
+  var out = {};
+  if(!tarQ().rotinas || typeof CAL === 'undefined' || !CAL.c) return out;
+  var posts = [];
+  Object.keys(CAL.c).forEach(function(cid){
+    var cal = CAL.c[cid]; if(!cal || cal.arquivosApagados) return;
+    var ps = cal.posts || {};
+    Object.keys(ps).forEach(function(pid){
+      var p = ps[pid]; if(!p || p.data !== dia || (p.publicar || {}).modo !== 'auto') return;
+      var st = (p.publicacao || {}).status; if(st === 'publicado') return;
+      posts.push({ clienteId: cal.clienteId, tipo: p.tipo, horario: p.publicar.horario || '', aprovado: p.status === 'aprovado', erro: st === 'erro' });
+    });
+  });
+  posts.sort(function(a, b){ return String(a.horario).localeCompare(String(b.horario)); });
+  posts.forEach(function(p){
+    var melhor = null, mn = 0;
+    ts.forEach(function(t){
+      if(t.feita || out[t.chave] || t.clienteId !== p.clienteId) return;
+      var n = tarNotaPost(t.titulo, p.tipo); if(n > mn){ mn = n; melhor = t; }
+    });
+    if(melhor) out[melhor.chave] = p;
+  });
+  return out;
+}
 function tarDiaHTML(dia){
   var Q = tarQ(), cfg = tarCfg();
-  var ts = tarDoDia(dia), feitas = ts.filter(function(t){ return t.feita; }).length;
+  var ts = tarDoDia(dia), feitas = ts.filter(function(t){ return t.feita; }).length, ag = tarAgendados(dia, ts);
   var hoje = tarHoje(), pct = ts.length ? Math.round(feitas / ts.length * 100) : 0;
   var grupos = {}, ordem = [];
   ts.forEach(function(t){ if(!grupos[t.clienteId]){ grupos[t.clienteId] = []; ordem.push(t.clienteId); } grupos[t.clienteId].push(t); });
@@ -249,8 +286,9 @@ function tarDiaHTML(dia){
         '<button class="tar-ck" aria-label="' + (t.feita ? 'Desmarcar' : 'Marcar como feita') + '" onclick="tarMarca(\'' + dia + '\',\'' + esc(t.chave) + '\',' + (t.feita ? 'false' : 'true') + ')">✓</button>' +
         '<div style="min-width:0"><div><span class="tar-tt">' + esc(t.titulo) + '</span>' +
           (Q.rotinas ? '<span class="tar-tag ' + (t.fixa ? 'f">fixa' : 'a">avulsa') + '</span>' : '') +
+          (ag[t.chave] ? '<span style="margin-left:6px;font-size:11px" class="pill ' + (ag[t.chave].erro ? 'p-cr">Falhou ao publicar' : 'p-vl">Agendado' + (ag[t.chave].horario ? ' · ' + esc(ag[t.chave].horario) : '') + (ag[t.chave].aprovado ? '' : ' · aguardando aprovação')) + '</span>' : '') +
           (t.resp && typeof ckNomeUsuario === 'function' && ckNomeUsuario(t.resp) ? '<span class="tar-tag f">' + esc(ckNomeUsuario(t.resp)) + '</span>' : '') + '</div>' +
-          (t.feita ? '<div class="sub">feita às ' + hora + (t.feita.por ? ' · ' + esc(String(t.feita.por).split('@')[0]) : '') + '</div>' : '') + '</div>' +
+          (t.feita ? '<div class="sub">feita às ' + hora + (t.feita.por === 'agendamento' ? ' · postado via agendamento' : (t.feita.post ? ' · postado pelo calendário' : '') + (t.feita.por ? ' · ' + esc(String(t.feita.por).split('@')[0]) : '')) + '</div>' : '') + '</div>' +
         '<div class="tar-ac"><button class="btn btn-s" onclick="mTarMover(\'' + dia + '\',\'' + esc(t.chave) + '\')">Mover</button>' +
           '<button class="btn btn-s btn-d" onclick="tarTira(\'' + dia + '\',\'' + esc(t.chave) + '\')">Tirar</button></div></div>';
     }).join('');

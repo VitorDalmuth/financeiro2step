@@ -793,11 +793,13 @@ function calSalvaPub(calId, pid){
   var v = CAL.pub && CAL.pub.vinc[cal.clienteId];
   var modo = $('kp_modo_' + pid).value, hor = $('kp_hora_' + pid).value, ig = $('kp_ig_' + pid), fb = $('kp_fb_' + pid);
   var pr = { modo: modo, horario: hor || '10:00', instagram: ig ? ig.checked : false, facebook: fb ? fb.checked : false, por: EMAIL || '', em: new Date().toISOString() };
+  var ant = p.publicar || {}, novoAgendamento = modo === 'auto' && (ant.modo !== 'auto' || ant.horario !== pr.horario || !!ant.instagram !== pr.instagram || !!ant.facebook !== pr.facebook);
   function grava(){
     p.publicar = pr;
     var mud = { publicar: pr }; if((p.publicacao || {}).status === 'erro'){ mud.publicacao = null; p.publicacao = null; }
     calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){
       toast(modo === 'auto' ? 'Agendado' : (modo === 'manual' ? 'Marcado como publicação manual' : 'Não será publicado pelo sistema'), 'ok'); mCalDia(calId, p.data);
+      if(novoAgendamento) calAvisaAgendado(calId, pid);
     }, function(e){ toast(e.message, 'err'); mCalDia(calId, p.data); });
   }
   if(modo !== 'auto') return grava();   /* manual e "não publicar" não põem nada no ar */
@@ -807,6 +809,14 @@ function calSalvaPub(calId, pid){
   var quando = new Date(p.data + 'T' + pr.horario + ':00-03:00');
   if(quando < new Date() && !confirm('Esse horário já passou. Se o post estiver aprovado, ele é publicado no próximo minuto. Continuar?')) return;
   calConfirmaPub(calDadosConfirma(cal, p, pr, v), grava, function(){ mCalDia(calId, p.data); });
+}
+/* aviso no grupo das tarefas de social media (api/_publicacao-social.js); falhar não desfaz o agendamento */
+function calAvisaAgendado(calId, pid){
+  if(MEM || !AUTH || !AUTH.currentUser) return;
+  AUTH.currentUser.getIdToken().then(function(tk){
+    return fetch('/api/tarefas?acao=agendado&quadro=social&cal=' + encodeURIComponent(calId) + '&post=' + encodeURIComponent(pid), { method: 'POST', headers: { Authorization: 'Bearer ' + tk } });
+  }).then(function(r){ return r.json().catch(function(){ return {}; }); })
+    .then(function(j){ if(j && j.aviso) toast(j.aviso, 'err'); else if(j && j.ok === false && j.erro) toast('Agendado, mas o aviso no grupo falhou: ' + j.erro, 'err'); }, function(){});
 }
 function calPublicaAgora(calId, pid){
   var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;

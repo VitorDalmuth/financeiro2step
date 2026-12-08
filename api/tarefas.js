@@ -6,6 +6,8 @@
    /api/tarefas?acao=enviar&data=AAAA-MM-DD (POST)
        manda agora no WhatsApp o que falta do dia
    /api/tarefas?acao=teste (POST, só admin)  mensagem de teste
+   /api/tarefas?acao=agendado&cal=..&post=.. (POST)  avisa no grupo da social
+       media que o post do calendário foi agendado (ver _publicacao-social.js)
    /api/tarefas?acao=avisos (POST, JSON)  salva os avisos da agenda
        pessoal de quem chamou (ver _agenda-core.js)
    /api/tarefas?acao=avisosTeste | avisosAgora (POST)  teste e envio
@@ -16,6 +18,7 @@
 var meta = require('./_meta-core');
 var tar = require('./_tarefas-core');
 var agenda = require('./_agenda-core');
+var pubSocial = require('./_publicacao-social');
 
 module.exports = async function(req, res){
   res.setHeader('Cache-Control', 'no-store');
@@ -45,6 +48,10 @@ module.exports = async function(req, res){
     if(acao === 'avisosAgora'){
       var ug = await meta.exigeUsuario(req);
       return res.status(200).json(await agenda.enviaAgora(ug.email, painel));
+    }
+    if(acao === 'agendado'){
+      var ua2 = await meta.exigeUsuario(req);
+      return res.status(200).json(await pubSocial.avisaAgendado(String(q.cal || ''), String(q.post || ''), ua2.email));
     }
     if(acao === 'teste'){
       await meta.exigeUsuario(req, true);

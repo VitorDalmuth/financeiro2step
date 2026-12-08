@@ -43,6 +43,9 @@ var CAL_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   '.cal-t{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}' +
   '.cal-t i{aspect-ratio:1;border-radius:6px;background:var(--slab3) center/cover no-repeat;border:2px solid var(--line2);font-style:normal;font-size:12px;display:flex;align-items:center;justify-content:center;color:var(--ink);overflow:hidden}' +
   '.cal-mais{font-size:10px;color:var(--mute);font-weight:700}' +
+  /* etiqueta interna do post (só a equipe vê): ao lado da miniatura; no celular, abaixo */
+  '.cal-er{display:flex;flex-direction:column;gap:4px}' +
+  '.cal-et{font-size:11px;line-height:1.3;color:#ddd6fe;background:var(--volt-dim);border:1px solid rgba(124,92,255,.35);border-radius:6px;padding:4px 6px;align-self:center;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;word-break:break-word}' +
   '.cal-post{background:var(--slab2);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}' +
   '.cal-pub{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--slab);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px}' +
   '.cal-pubbox{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}' +
@@ -63,7 +66,8 @@ var CAL_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   '.cal-fs button:disabled{opacity:0;pointer-events:none}' +
   '.cal-fi.arr{z-index:5;cursor:grabbing;border-color:var(--volt);box-shadow:0 12px 28px rgba(0,0,0,.6);opacity:.94}' +
   '.cal-fi.arr .cal-fs{display:none}' +
-  '@media(max-width:820px){.cal-d{min-height:58px;padding:4px}.cal-t{grid-template-columns:1fr}.cal-t i:nth-child(n+2){display:none}.cal-h{font-size:9px;letter-spacing:0}}';
+  '@media(max-width:820px){.cal-d{min-height:58px;padding:4px}.cal-t{grid-template-columns:1fr}.cal-t i:nth-child(n+2){display:none}.cal-h{font-size:9px;letter-spacing:0}' +
+    '.cal-er .cal-t:nth-child(n+2){display:none}.cal-et{font-size:8.5px;line-height:1.25;padding:2px 3px;-webkit-line-clamp:4;align-self:stretch;word-break:normal;overflow-wrap:normal;hyphens:auto}}';
   var s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
   /* no celular, enquanto arrasta uma miniatura a tela não rola */
   document.addEventListener('touchmove', function(e){ if(CAL.arr && CAL.arr.ativo) e.preventDefault(); }, { passive: false });
@@ -280,6 +284,11 @@ function calMiniatura(p){
   return '<i style="' + bg + 'border-color:' + cor + '" title="' + CAL_TIPOS[p.tipo].n + ' · ' + (CAL_ST[p.status || 'pendente'] || {}).n + '">' +
     (bg ? '' : CAL_TIPOS[p.tipo].ic) + '</i>';
 }
+function calLinhasEtiqueta(lst){
+  return '<div class="cal-er">' + lst.map(function(p){
+    return '<div class="cal-t">' + calMiniatura(p) + (p.etiqueta ? '<span class="cal-et" title="' + esc(p.etiqueta) + '">' + esc(p.etiqueta) + '</span>' : '<span></span>') + '</div>';
+  }).join('') + '</div>';
+}
 function vCalEditor(cal){
   var ps = calPosts(cal), n = calConta(cal);
   var porDia = {};
@@ -290,7 +299,8 @@ function vCalEditor(cal){
     var lst = porDia[d] || [];
     return '<div class="cal-d ' + (dentro ? 'in' : 'out') + (d === hoje() ? ' hj' : '') + '" ' + (dentro ? 'onclick="mCalDia(\'' + cal.id + '\',\'' + d + '\')"' : '') + '>' +
       '<div class="cal-n"><span>' + rot + '</span>' + (dentro && !lst.length ? '<span style="color:var(--mute2)">+</span>' : '') + '</div>' +
-      (lst.length ? '<div class="cal-t">' + lst.slice(0, 4).map(calMiniatura).join('') + '</div>' + (lst.length > 4 ? '<div class="cal-mais">+' + (lst.length - 4) + '</div>' : '') : '') +
+      (lst.length ? (lst.some(function(p){ return p.etiqueta; }) ? calLinhasEtiqueta(lst.slice(0, 4))   /* com etiqueta: um post por linha, etiqueta ao lado */
+        : '<div class="cal-t">' + lst.slice(0, 4).map(calMiniatura).join('') + '</div>') + (lst.length > 4 ? '<div class="cal-mais">+' + (lst.length - 4) + '</div>' : '') : '') +
       '</div>';
   });
 
@@ -361,6 +371,9 @@ function mCalDia(calId, data){
       calMidiasHTML(p.midias) +
       (p.tipo !== 'stories' ? '<div class="fg mt12" style="margin-bottom:0"><label class="fl">Legenda</label><textarea class="fi" id="k_leg_' + p.id + '" maxlength="2200" rows="3" placeholder="Escreva a legenda do post. O cliente vê junto com o post para aprovar.">' + esc(p.legenda || '') + '</textarea>' +
         '<div class="flx" style="justify-content:flex-end;margin-top:6px"><button class="btn btn-s" onclick="calSalvaLegenda(\'' + calId + '\',\'' + p.id + '\')">Salvar legenda</button></div></div>' : '') +
+      '<div class="fg mt12" style="margin-bottom:0"><label class="fl">Etiqueta interna <span style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--mute2)">· só a equipe vê, o cliente não</span></label>' +
+        '<div class="flx" style="flex-wrap:nowrap"><input class="fi" id="k_et_' + p.id + '" maxlength="120" placeholder="Ex.: usar música em alta · conferir preço com o cliente" value="' + esc(p.etiqueta || '') + '" onkeydown="if(event.key===\'Enter\')calSalvaEtiqueta(\'' + calId + '\',\'' + p.id + '\')">' +
+        '<button class="btn btn-s" onclick="calSalvaEtiqueta(\'' + calId + '\',\'' + p.id + '\')">Salvar</button></div></div>' +
       calPubPost(calId, cal, p) +
       (resp.length ? '<details class="mt12"><summary style="cursor:pointer;font-size:12px;color:var(--mute)">Histórico de respostas (' + resp.length + ')</summary>' +
         resp.map(function(r){
@@ -874,6 +887,17 @@ function calSalvaLegenda(calId, pid){
   Object.assign(p, mud);
   calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){
     toast(voltou ? 'Legenda salva. O post voltou para aprovação.' : 'Legenda salva', 'ok'); mCalDia(calId, p.data); render();
+  }, function(e){ toast((e && e.message) || 'Falhou ao salvar', 'err'); });
+}
+/* etiqueta interna do post: aparece no calendário ao lado da miniatura. Não vai para a página do
+   cliente (api/calendario.js só manda os campos públicos) e não mexe na aprovação. */
+function calSalvaEtiqueta(calId, pid){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var t = $('k_et_' + pid), v = String((t && t.value) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if(v === (p.etiqueta || '')) return toast('A etiqueta não mudou');
+  if(v) p.etiqueta = v; else delete p.etiqueta;
+  calUpd('calendarios/' + calId + '/posts/' + pid, { etiqueta: v || null }).then(function(){
+    toast(v ? 'Etiqueta salva' : 'Etiqueta removida', 'ok'); mCalDia(calId, p.data); render();
   }, function(e){ toast((e && e.message) || 'Falhou ao salvar', 'err'); });
 }
 function calExcluirPost(calId, pid){

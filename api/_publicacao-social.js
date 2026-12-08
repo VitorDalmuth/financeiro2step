@@ -6,6 +6,9 @@
    - Post publicado pelo sistema (agendamento ou "Publicar agora"): dá baixa
      na tarefa do dia do post e avisa no mesmo grupo.
                                             -> api/rastreio-alerta.js { tipo: 'post_publicado' } (motor)
+   - Post agendado que não saiu (falha na Meta, cliente não aprovou, recusa antes de
+     publicar, interrompido, 12 h sem sair): o motor manda o texto e o app repassa
+     ao mesmo grupo.                      -> api/rastreio-alerta.js { tipo: 'post_erro' } (motor)
    Sem grupo configurado ou com o WhatsApp das tarefas desligado, não manda nada
    (a baixa da tarefa acontece do mesmo jeito).
    Tarefa do post: mesmo cliente e mesmo dia; stories casa com tarefa que tem
@@ -111,4 +114,15 @@ async function postPublicado(calId, postId, origem){
   catch(e){ return { ok: true, baixa: baixa ? baixa.chave : null, avisou: false, aviso: e.message }; }
 }
 
-module.exports = { avisaAgendado: avisaAgendado, postPublicado: postPublicado, casaTarefa: casaTarefa, _nota: nota };
+/* ---------- post agendado que não saiu (texto montado pelo motor) ---------- */
+async function postErro(calId, postId, texto){
+  await lePost(calId, postId);   /* só para post que existe */
+  texto = String(texto || '').slice(0, 1500);
+  if(!texto) throw erro('sem texto', 400);
+  var dest = await destinoSocial();
+  if(!dest) return { ok: true, avisou: false };
+  await meta.enviaWhats(texto, dest);
+  return { ok: true, avisou: true };
+}
+
+module.exports = { avisaAgendado: avisaAgendado, postPublicado: postPublicado, postErro: postErro, casaTarefa: casaTarefa, _nota: nota };

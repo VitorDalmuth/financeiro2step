@@ -8,7 +8,8 @@
    nó sem regra: nenhum usuário do app lê, só as contas de serviço.
    Também recebe { tipo: 'post_publicado', cal_id, post_id, origem } do motor
    (src/publicar.js) quando um post do calendário é publicado: dá baixa na
-   tarefa de social media e avisa no grupo dela (ver _publicacao-social.js).
+   tarefa de social media e avisa no grupo dela, e { tipo: 'post_erro', cal_id,
+   post_id, texto } quando um post agendado não sai (ver _publicacao-social.js).
    ============================================================ */
 var crypto = require('crypto');
 var core = require('./_asaas-core');
@@ -28,6 +29,7 @@ module.exports = async function(req, res){
     var seg = (await core.ref('rastreioPriv/motor/segredo').once('value')).val();
     if(!seg || !igual(req.headers['x-motor-token'], seg)) return res.status(401).json({ ok: false, erro: 'não autorizado' });
     var b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if(b.tipo === 'post_erro') return res.status(200).json(await pubSocial.postErro(String(b.cal_id || ''), String(b.post_id || ''), b.texto));
     if(b.tipo === 'post_publicado') return res.status(200).json(await pubSocial.postPublicado(String(b.cal_id || ''), String(b.post_id || ''), b.origem === 'agendamento' ? 'agendamento' : 'agora'));
     var texto = String(b.texto || '').slice(0, 3000);
     if(!texto) return res.status(400).json({ ok: false, erro: 'sem texto' });

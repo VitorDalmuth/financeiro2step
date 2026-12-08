@@ -194,6 +194,8 @@ function rasClienteAtual(){
 function rasTrocaCliente(v){ RAS.cliente = v; RAS.pagina = 1; RAS.lf.sel = {}; try{ localStorage.setItem('ras_cliente', v); }catch(e){} rasLimpa('d:'); render(); }
 function rasConexoesDo(cid){ var c = rasDados('d:cx:' + cid, '/api/conexoes?cliente_id=' + cid); return c && c.dados ? c.dados.itens : null; }
 function rasEtapasDo(cid){ var c = rasDados('d:et:' + cid, '/api/clientes/' + cid + '/etapas'); return c && c.dados ? c.dados.itens : null; }
+/* cadastrar/editar cliente do rastreio: administrador ou responsável pelo Tráfego (o motor diz em pode_cadastrar) */
+function rasPodeCadastrar(){ var c = RAS.cache.clientes; return euSouAdmin() || !!(c && c.dados && c.dados.pode_cadastrar); }
 function rasTopo(titulo, acoes){
   var cs = rasClientes(), c = rasClienteAtual();
   var cx = c ? rasConexoesDo(c.id) : null;
@@ -203,13 +205,13 @@ function rasTopo(titulo, acoes){
   var sel = '<select class="fi" onchange="rasTrocaCliente(this.value)"><option value="">Selecione o cliente…</option>' + (cs || []).map(function(x){ return '<option value="' + x.id + '" ' + (c && c.id === x.id ? 'selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>';
   return '<div class="ras-top">' + sel +
     (c ? '<button class="pill ' + RAS_ESTADO[st].c + '" style="cursor:pointer" onclick="go(\'ras_info\')" title="Gerenciar conexão">● ' + RAS_ESTADO[st].n + (cx && cx.length > 1 ? ' (' + cx.length + ')' : '') + '</button>' : '') +
-    '<span class="sp"></span>' + (acoes || '') + (euSouAdmin() ? '<button class="btn btn-s" onclick="rasEditaCliente(0)">+ Cliente</button>' : '') + '</div>' +
+    '<span class="sp"></span>' + (acoes || '') + (rasPodeCadastrar() ? '<button class="btn btn-s" onclick="rasEditaCliente(0)">+ Cliente</button>' : '') + '</div>' +
     '<div class="hd"><div><h1>' + titulo + (c ? ' <span style="color:var(--mute);font-weight:500">· ' + esc(c.nome) + '</span>' : '') + '</h1><div class="ras-crumb"><b>Rastreio</b> › ' + titulo + '</div></div></div>';
 }
 function rasSemCliente(titulo){
   var cs = rasClientes();
   if(cs === null) return rasTopo(titulo) + rasCarregando();
-  if(!cs.length) return rasTopo(titulo) + '<div class="tw"><div class="empty"><b>Nenhum cliente no rastreio</b>' + (euSouAdmin() ? 'Clique em "+ Cliente" acima para cadastrar o primeiro.' : 'Peça a um administrador para cadastrar.') + '</div></div>';
+  if(!cs.length) return rasTopo(titulo) + '<div class="tw"><div class="empty"><b>Nenhum cliente no rastreio</b>' + (rasPodeCadastrar() ? 'Clique em "+ Cliente" acima para cadastrar o primeiro.' : 'Peça a um administrador ou ao responsável pelo Tráfego para cadastrar.') + '</div></div>';
   return rasTopo(titulo) + '<div class="ras-pick">' + cs.map(function(c){
     return '<button class="pc" onclick="rasTrocaCliente(\'' + c.id + '\')"><div class="pc-n">' + esc(c.nome) + '</div><div class="pc-s">' + c.leads + ' conversas · ' + c.conexoes_ativas + ' de ' + c.conexoes + ' números conectados</div></button>';
   }).join('') + '</div>';
@@ -635,7 +637,7 @@ function vRasInfo(){
   var cx = rasConexoesDo(c.id), wh = rasDados('d:wh:' + c.id, '/api/clientes/' + c.id + '/webhooks'), lk = rasDados('d:links:' + c.id, '/api/links?cliente_id=' + c.id);
   var capi = (c.config && c.config.capi) || {}, v = c.cliente_2step && S.clientes[c.cliente_2step];
   h += '<div class="ras-cards">';
-  h += '<div class="card"><div class="rw-hd"><div class="rw-t">Informações Básicas</div>' + (euSouAdmin() ? '<button class="btn btn-s" onclick="rasEditaCliente(' + c.id + ')">Editar</button>' : '') + '</div>' +
+  h += '<div class="card"><div class="rw-hd"><div class="rw-t">Informações Básicas</div>' + (rasPodeCadastrar() ? '<button class="btn btn-s" onclick="rasEditaCliente(' + c.id + ')">Editar</button>' : '') + '</div>' +
     '<div class="ras-kv"><b>Nome</b><span>' + esc(c.nome) + '</span><b>Cliente no 2STEP</b><span>' + (v ? esc(v.nome) : '<span class="sub">sem vínculo</span>') + '</span><b>Código do cliente</b><span class="mono">' + c.id + ' · ' + esc(c.slug) + '</span></div></div>';
   h += '<div class="card"><div class="rw-hd"><div class="rw-t">WhatsApp</div><button class="btn btn-s btn-p" onclick="rasNovaConexao()">Conectar número</button></div>' +
     (cx === null ? rasCarregando() : (cx.length ? cx.map(function(x){ return '<div class="lk" style="padding:10px 0"><div class="lk-b"><div class="lk-n">' + esc(x.nome_perfil || x.instancia) + ' ' + rasPillEstado(x.estado) + '</div><div class="lk-u">' + rasFone(x.numero) + ' · ' + x.leads + ' conversas · ' + x.total_processadas + ' mensagens' + (x.link ? ' · <span style="color:var(--cyan)">link de conexão ativo até ' + rasDataCurta(x.link.expira) + '</span>' : '') + '</div></div><div class="lk-a">' + (x.estado !== 'open' ? '<button class="btn btn-s btn-p" onclick="rasLinkCx(' + x.id + ')">Link para o cliente</button><button class="btn btn-s" onclick="rasQr(' + x.id + ')">Ler QR aqui</button>' : '') + '<button class="btn btn-s" onclick="rasAcaoCx(' + x.id + ',\'sincronizar\')">Sincronizar</button>' + (euSouAdmin() ? '<button class="btn btn-s btn-d" onclick="rasAcaoCx(' + x.id + ',\'sair\')">Desconectar</button>' : '') + '</div></div>'; }).join('') : '<div class="empty">Nenhum número conectado</div>')) + '</div>';

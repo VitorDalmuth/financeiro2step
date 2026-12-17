@@ -46,6 +46,7 @@ var CAL_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   /* etiqueta interna do post (só a equipe vê): ao lado da miniatura; no celular, abaixo */
   '.cal-er{display:flex;flex-direction:column;gap:4px}' +
   '.cal-et{font-size:11px;line-height:1.3;color:#ddd6fe;background:var(--volt-dim);border:1px solid rgba(124,92,255,.35);border-radius:6px;padding:4px 6px;align-self:center;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;word-break:break-word}' +
+  'html[data-tema=claro] .cal-et{color:#4c1d95}.cal-etd{align-self:stretch;flex:none}' +
   '.cal-post{background:var(--slab2);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}' +
   '.cal-pub{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--slab);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px}' +
   '.cal-pubbox{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}' +
@@ -72,7 +73,7 @@ var CAL_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   '.cal-fi.arr{z-index:5;cursor:grabbing;border-color:var(--volt);box-shadow:0 12px 28px rgba(0,0,0,.6);opacity:.94}' +
   '.cal-fi.arr .cal-fs{display:none}' +
   '@media(max-width:820px){.cal-d{min-height:58px;padding:4px}.cal-t{grid-template-columns:1fr}.cal-t i:nth-child(n+2){display:none}.cal-h{font-size:9px;letter-spacing:0}' +
-    '.cal-er .cal-t:nth-child(n+2){display:none}.cal-et{font-size:8.5px;line-height:1.25;padding:2px 3px;-webkit-line-clamp:4;align-self:stretch;word-break:normal;overflow-wrap:normal;hyphens:auto}}';
+    '.cal-er .cal-t:nth-child(n+2){display:none}.cal-et{font-size:8.5px;line-height:1.25;padding:2px 3px;-webkit-line-clamp:4;align-self:stretch;word-break:normal;overflow-wrap:normal;hyphens:auto}.cal-etd{overflow-wrap:anywhere}}';
   var s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
   /* no celular, enquanto arrasta uma miniatura a tela não rola */
   document.addEventListener('touchmove', function(e){ if(CAL.arr && CAL.arr.ativo) e.preventDefault(); }, { passive: false });
@@ -294,6 +295,29 @@ function calLinhasEtiqueta(lst){
     return '<div class="cal-t">' + calMiniatura(p) + (p.etiqueta ? '<span class="cal-et" title="' + esc(p.etiqueta) + '">' + esc(p.etiqueta) + '</span>' : '<span></span>') + '</div>';
   }).join('') + '</div>';
 }
+/* etiqueta do dia: anotação interna mesmo sem post (ideia a desenvolver). Fica em
+   calendarios/{id}/notas/{AAAA-MM-DD}, fora dos posts: a página do cliente não recebe. */
+function calNota(cal, data){ return String(((cal && cal.notas) || {})[data] || ''); }
+function calNotaHTML(calId, data, temPost){
+  var v = calNota(CAL.c[calId], data);
+  if(temPost && !v) return '';   /* dia com post já tem a etiqueta de cada post */
+  return '<div class="cal-post"><label class="fl">Etiqueta do dia <span style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--mute2)">· só a equipe vê, o cliente não</span></label>' +
+    '<textarea class="fi" id="k_nota" maxlength="200" rows="2" placeholder="Ex.: post sobre a promoção de Natal · pedir fotos para o cliente" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();calSalvaNota(\'' + calId + '\',\'' + data + '\')}">' + esc(v) + '</textarea>' +
+    '<div class="flx" style="justify-content:flex-end;gap:6px;margin-top:6px">' +
+      (v ? '<button class="btn btn-s btn-d" onclick="$(\'k_nota\').value=\'\';calSalvaNota(\'' + calId + '\',\'' + data + '\')">Remover</button>' : '') +
+      '<button class="btn btn-s" onclick="calSalvaNota(\'' + calId + '\',\'' + data + '\')">Salvar etiqueta</button></div></div>';
+}
+function calSalvaNota(calId, data){
+  var cal = CAL.c[calId]; if(!cal) return;
+  var t = $('k_nota'), v = String((t && t.value) || '').replace(/\s+/g, ' ').trim().slice(0, 200), antes = calNota(cal, data);
+  if(v === antes) return toast('A etiqueta não mudou');
+  var mud = {}; mud[data] = v || null;
+  calUpd('calendarios/' + calId + '/notas', mud).then(function(){
+    var c = CAL.c[calId]; if(!c) return;
+    c.notas = c.notas || {}; if(v) c.notas[data] = v; else delete c.notas[data];
+    toast(v ? 'Etiqueta salva' : 'Etiqueta removida', 'ok'); mCalDia(calId, data); render();
+  }, function(e){ toast((e && e.message) || 'Falhou ao salvar', 'err'); });
+}
 function vCalEditor(cal){
   var ps = calPosts(cal), n = calConta(cal);
   var porDia = {};
@@ -304,6 +328,7 @@ function vCalEditor(cal){
     var lst = porDia[d] || [];
     return '<div class="cal-d ' + (dentro ? 'in' : 'out') + (d === hoje() ? ' hj' : '') + '" ' + (dentro ? 'onclick="mCalDia(\'' + cal.id + '\',\'' + d + '\')"' : '') + '>' +
       '<div class="cal-n"><span>' + rot + '</span>' + (dentro && !lst.length ? '<span style="color:var(--mute2)">+</span>' : '') + '</div>' +
+      (dentro && calNota(cal, d) ? '<span class="cal-et cal-etd" title="' + esc(calNota(cal, d)) + '">' + esc(calNota(cal, d)) + '</span>' : '') +
       (lst.length ? (lst.some(function(p){ return p.etiqueta; }) ? calLinhasEtiqueta(lst.slice(0, 4))   /* com etiqueta: um post por linha, etiqueta ao lado */
         : '<div class="cal-t">' + lst.slice(0, 4).map(calMiniatura).join('') + '</div>') + (lst.length > 4 ? '<div class="cal-mais">+' + (lst.length - 4) + '</div>' : '') : '') +
       '</div>';
@@ -389,7 +414,7 @@ function mCalDia(calId, data){
   }).join('');
 
   modal(dia + ', ' + dLabel(data) + ' · ' + esc(calNomeCliente(cal)),
-    (lista || '<div class="empty" style="padding:26px 10px"><b>Nenhum post neste dia</b>Adicione o primeiro abaixo.</div>'),
+    (lista || '<div class="empty" style="padding:26px 10px"><b>Nenhum post neste dia</b>Adicione o primeiro abaixo ou deixe uma etiqueta para elaborar depois.</div>') + calNotaHTML(calId, data, ps.length > 0),
     '<button class="btn" onclick="fecha()">Fechar</button><button class="btn btn-p" onclick="mCalPost(\'' + calId + '\',\'' + data + '\')">+ Adicionar post</button>', true);
 }
 
@@ -399,6 +424,7 @@ function mCalPost(calId, data, postId){
   var p = postId ? (cal.posts || {})[postId] : null;
   calLimpaFila();
   modal((p ? 'Trocar material · ' : 'Novo post · ') + dLabel(data),
+    (!p && calNota(cal, data) ? '<div class="note" style="background:var(--volt-dim);border-color:rgba(124,92,255,.35);color:var(--ink)"><b>Etiqueta do dia:</b> ' + esc(calNota(cal, data)) + '</div>' : '') +
     (p && p.status === 'ajuste' && p.comentario ? '<div class="note" style="white-space:pre-wrap"><b>O cliente pediu:</b> ' + esc(p.comentario) + '</div>' : '') +
     '<div class="fg"><label class="fl">Tipo</label><div class="seg" id="k_tipos">' +
       Object.keys(CAL_TIPOS).map(function(t){

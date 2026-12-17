@@ -64,6 +64,11 @@ var CAL_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   '.cal-fs{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:3px}' +
   '.cal-fs button{width:28px;height:28px;border-radius:7px;background:rgba(10,12,16,.78);color:#fff;font-size:17px;line-height:1;display:flex;align-items:center;justify-content:center}' +
   '.cal-fs button:disabled{opacity:0;pointer-events:none}' +
+  '.cal-fx{position:absolute;top:4px;right:4px;display:flex;gap:3px}' +
+  '.cal-fx button{width:23px;height:23px;border-radius:7px;background:rgba(10,12,16,.82);color:#fff;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center}' +
+  '.cal-fx button:hover{background:var(--volt)}' +
+  '.cal-nv{position:absolute;left:4px;bottom:34px;padding:1px 6px;border-radius:6px;background:var(--volt);color:#fff;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}' +
+  '.cal-fi.arr .cal-fx{display:none}' +
   '.cal-fi.arr{z-index:5;cursor:grabbing;border-color:var(--volt);box-shadow:0 12px 28px rgba(0,0,0,.6);opacity:.94}' +
   '.cal-fi.arr .cal-fs{display:none}' +
   '@media(max-width:820px){.cal-d{min-height:58px;padding:4px}.cal-t{grid-template-columns:1fr}.cal-t i:nth-child(n+2){display:none}.cal-h{font-size:9px;letter-spacing:0}' +
@@ -400,13 +405,22 @@ function mCalPost(calId, data, postId){
         return '<button type="button" data-t="' + t + '" class="' + ((p ? p.tipo : 'imagem') === t ? 'on' : '') + '" onclick="calEscolheTipo(\'' + t + '\')">' + CAL_TIPOS[t].n + '</button>';
       }).join('') + '</div></div>' +
     '<div class="fg"><label class="fl">Material</label><input type="file" class="fi" id="k_arq" accept="' + CAL_TIPOS[p ? p.tipo : 'imagem'].accept + '" ' + (CAL_TIPOS[p ? p.tipo : 'imagem'].multi ? 'multiple' : '') + ' onchange="calPreparaFila()">' +
+      '<input type="file" class="hidden" id="k_troca" onchange="calTrocaCardArquivo()">' +
       '<div class="hint" id="k_dica">' + calDicaTipo(p ? p.tipo : 'imagem') + '</div><div id="k_fila"></div></div>' +
     '<div class="fg' + ((p ? p.tipo : 'imagem') === 'stories' ? ' hidden' : '') + '" id="k_leg_box"><label class="fl">Legenda</label><textarea class="fi" id="k_leg" maxlength="2200" rows="4" placeholder="Texto que vai na publicação. O cliente vê junto com o post para aprovar.">' + esc((p && p.legenda) || '') + '</textarea></div>' +
-    (p ? '<div class="hint">Ao salvar, o material antigo é apagado e o post volta para aprovação do cliente.</div>' : '') +
+    (p ? '<div class="hint" id="k_aviso">Ao salvar, o material antigo é apagado e o post volta para aprovação do cliente.</div>' : '') +
     '<div id="k_prog" class="hidden"><div style="font-size:12.5px;color:var(--mute)" id="k_prog_t">Enviando...</div><div class="cal-bar"><i id="k_prog_b" style="width:0"></i></div></div>',
     '<button class="btn" id="k_canc" onclick="mCalDia(\'' + calId + '\',\'' + data + '\')">Voltar</button>' +
     '<button class="btn btn-p" id="k_ok" onclick="calSalvaPost(\'' + calId + '\',\'' + data + '\',\'' + (postId || '') + '\')">' + (p ? 'Trocar e reenviar' : 'Salvar post') + '</button>');
   $('k_tipos').dataset.t = p ? p.tipo : 'imagem';
+  /* trocar material de carrossel/stories: começa com os cards que já estão no post.
+     Dá para tirar (✕), trocar um card no mesmo lugar (⟳), acrescentar e mudar a ordem. */
+  if(p && CAL_TIPOS[p.tipo].multi && calMidiasOk(p).length){
+    CAL.fila = calMidiasOk(p).map(function(m){ return { atual: m, url: m.url, video: m.tipo === 'video' }; });
+    $('k_dica').textContent = 'Os cards atuais estão abaixo. Use ⟳ para trocar um card no mesmo lugar, ✕ para tirar, ou escolha arquivos acima para acrescentar no fim.';
+    var av = $('k_aviso'); if(av) av.textContent = 'Ao salvar, só os cards tirados ou trocados são apagados. O post volta para aprovação do cliente.';
+    calFilaRender();
+  }
 }
 function calDicaTipo(t){
   return {
@@ -435,26 +449,61 @@ function calEscolheTipo(t){
    a miniatura e arraste) ou pelas setas. Mouse e toque usam os
    mesmos Pointer Events.                                          */
 function calLimpaFila(){
-  CAL.fila.forEach(function(x){ URL.revokeObjectURL(x.url); });
+  CAL.fila.forEach(function(x){ if(x.file) URL.revokeObjectURL(x.url); });   /* cards que já estão no post usam o endereço do arquivo */
   CAL.fila = [];
 }
 function calPreparaFila(){
-  calLimpaFila();
-  CAL.fila = calOrdena($('k_arq').files).map(function(f){
+  var novos = calOrdena($('k_arq').files).map(function(f){
     return { file: f, url: URL.createObjectURL(f), video: /^video\//.test(f.type) };
   });
+  /* trocando material de um carrossel/stories: os arquivos escolhidos entram depois dos cards atuais */
+  if(CAL.fila.some(function(x){ return x.atual; })){
+    CAL.fila = CAL.fila.concat(novos);
+    $('k_arq').value = '';
+  }else{
+    calLimpaFila();
+    CAL.fila = novos;
+  }
+  calFilaRender();
+}
+/* um card só: tirar ou trocar no mesmo lugar (carrossel e stories) */
+function calTiraCard(i){
+  if(CAL.enviando || !CAL.fila[i]) return;
+  var x = CAL.fila.splice(i, 1)[0];
+  if(x.file) URL.revokeObjectURL(x.url);
+  calFilaRender();
+}
+function calTrocaCard(i){
+  if(CAL.enviando || !CAL.fila[i]) return;
+  var inp = $('k_troca'); if(!inp) return;
+  CAL.trocaI = i;
+  inp.value = '';
+  inp.accept = CAL_TIPOS[$('k_tipos').dataset.t].accept;
+  inp.click();
+}
+function calTrocaCardArquivo(){
+  var inp = $('k_troca'), f = inp && inp.files && inp.files[0], i = CAL.trocaI;
+  if(!f || !CAL.fila[i]) return;
+  var velho = CAL.fila[i];
+  if(velho.file) URL.revokeObjectURL(velho.url);
+  CAL.fila[i] = { file: f, url: URL.createObjectURL(f), video: /^video\//.test(f.type), trocou: true };
+  inp.value = '';
   calFilaRender();
 }
 function calFilaRender(){
   var box = $('k_fila');
   if(!box) return;
   var fs = CAL.fila, multi = fs.length > 1;
+  var kt = $('k_tipos'), cards = CAL_TIPOS[kt ? kt.dataset.t : 'imagem'] || {}, edita = fs.some(function(x){ return x.atual; });
   box.innerHTML = !fs.length ? '' :
     (multi ? '<div class="hint" style="margin-top:10px">Segure e arraste a miniatura (ou use as setas) para mudar a ordem. O 1 é o primeiro que o cliente vê.</div>' : '') +
     '<div class="cal-fila">' + fs.map(function(x, i){
       return '<div class="cal-fi" data-i="' + i + '" oncontextmenu="return false"' + (multi ? ' onpointerdown="calArrasta(event,this)"' : '') + '>' +
         (x.video ? '<video src="' + esc(x.url) + '#t=0.1" muted playsinline preload="metadata"></video><span class="cal-vd">▶</span>'
                  : '<img src="' + esc(x.url) + '" alt="" draggable="false">') +
+        (cards.multi ? '<div class="cal-fx">' + (edita || x.atual ? '<button type="button" title="Trocar este card" aria-label="Trocar este card" onclick="calTrocaCard(' + i + ')">⟳</button>' : '') +
+          '<button type="button" title="Tirar este card" aria-label="Tirar este card" onclick="calTiraCard(' + i + ')">✕</button></div>' : '') +
+        (edita && x.file ? '<span class="cal-nv">novo</span>' : '') +
         (multi ? '<b>' + (i + 1) + '</b><div class="cal-fs">' +
           '<button type="button" aria-label="Mover para antes" onclick="calMoveFila(' + i + ',-1)"' + (i ? '' : ' disabled') + '>‹</button>' +
           '<button type="button" aria-label="Mover para depois" onclick="calMoveFila(' + i + ',1)"' + (i < fs.length - 1 ? '' : ' disabled') + '>›</button></div>' : '') +
@@ -557,36 +606,47 @@ function calSalvaPost(calId, data, postId){
   if(CAL.enviando) return;
   var cal = CAL.c[calId];
   var tipo = $('k_tipos').dataset.t;
-  var files = CAL.fila.map(function(x){ return x.file; });
-  var erro = calValidaArquivos(files, tipo);
+  /* cards que já estavam no post (atual) ficam como estão; só os arquivos novos sobem */
+  var itens = CAL.fila.slice();
+  var files = itens.filter(function(x){ return x.file; }).map(function(x){ return x.file; });
+  var erro = !itens.length ? 'Escolha o arquivo' : (files.length ? calValidaArquivos(files, tipo) : '');
   if(erro) return toast(erro, 'err');
 
   var antigo = postId ? (cal.posts || {})[postId] : null;
   var antigoMidias = antigo ? (antigo.midias || []).slice() : [];
   var legenda = tipo === 'stories' ? '' : String(($('k_leg') || {}).value || '').trim().slice(0, 2200);
+  if(antigo && !files.length && tipo === antigo.tipo && legenda === (antigo.legenda || '') &&
+     itens.map(function(x){ return x.atual.url; }).join('|') === calMidiasOk(antigo).map(function(m){ return m.url; }).join('|'))
+    return toast('Nada mudou: tire, troque ou acrescente um card', 'err');
   var pid = postId || uid();
-  var total = files.reduce(function(a, f){ return a + f.size; }, 0), feito = 0;
+  var total = files.reduce(function(a, f){ return a + f.size; }, 0) || 1, feito = 0;
   CAL.enviando = true;
   $('k_ok').disabled = true; $('k_canc').disabled = true;
   $('k_prog').classList.remove('hidden');
 
-  var midias = [];
+  var midias = [], novos = [], n = 0;
   var fila = Promise.resolve();
-  files.forEach(function(f, i){
+  itens.forEach(function(x, i){
+    if(x.atual){ midias[i] = x.atual; return; }
+    var f = x.file;
     fila = fila.then(function(){
-      $('k_prog_t').textContent = 'Enviando ' + (i + 1) + ' de ' + files.length + ' · ' + f.name;
+      n++;
+      $('k_prog_t').textContent = 'Enviando ' + n + ' de ' + files.length + ' · ' + f.name;
       return calSobe(calId, pid, f, function(fr){
         var b = $('k_prog_b'); if(b) b.style.width = Math.round((feito + fr * f.size) / total * 100) + '%';
-      }).then(function(m){ midias.push(m); feito += f.size; });
+      }).then(function(m){ midias[i] = m; novos.push(m); feito += f.size; });
     });
   });
 
   fila.then(function(){
     var agora = new Date().toISOString();
     if(antigo){
+      /* apaga do armazenamento só os arquivos que saíram do post */
+      var ficam = midias.filter(function(m){ return m && m.url; }).map(function(m){ return m.url; });
+      var sairam = antigoMidias.filter(function(m){ return m && ficam.indexOf(m.url) < 0; });
       var mud = { tipo: tipo, midias: midias, legenda: legenda, status: 'pendente', comentario: '', versao: (antigo.versao || 1) + 1, atualizadoEm: agora, atualizadoPor: EMAIL || '' };
       Object.assign(antigo, mud);
-      return calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){ return calApagaArquivos(antigoMidias); });
+      return calUpd('calendarios/' + calId + '/posts/' + pid, mud).then(function(){ return calApagaArquivos(sairam); });
     }
     var p = { id: pid, data: data, tipo: tipo, midias: midias, legenda: legenda, status: 'pendente', comentario: '', versao: 1, criadoEm: agora, criadoPor: EMAIL || '' };
     cal.posts = cal.posts || {};
@@ -599,7 +659,7 @@ function calSalvaPost(calId, data, postId){
     toast(antigo ? 'Material trocado. O post voltou para aprovação.' : 'Post salvo', 'ok');
   }, function(e){
     CAL.enviando = false;
-    calApagaArquivos(midias);
+    calApagaArquivos(novos);   /* só os que acabaram de subir; os cards atuais continuam no post */
     var ok = $('k_ok'), cc = $('k_canc');
     if(ok) ok.disabled = false; if(cc) cc.disabled = false;
     toast('Falhou o envio: ' + ((e && e.code) || (e && e.message) || 'erro'), 'err');

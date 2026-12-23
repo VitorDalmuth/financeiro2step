@@ -395,6 +395,7 @@ function mCalDia(calId, data){
       '<div class="flx sp mb12"><div class="flx" style="gap:7px"><b>' + CAL_TIPOS[p.tipo].n + '</b><span class="pill ' + st.pill + '">' + st.n + '</span>' +
         (p.versao > 1 ? '<span class="pill p-off">versão ' + p.versao + '</span>' : '') + '</div>' +
         '<div class="flx" style="gap:6px">' + (calMidiasOk(p).length ? '<button class="btn btn-s" title="Baixar os arquivos no tamanho original" onclick="calBaixar(\'' + calId + '\',\'' + p.id + '\',this)">⬇ Baixar' + (calMidiasOk(p).length > 1 ? ' (' + calMidiasOk(p).length + ')' : '') + '</button>' : '') +
+          (calPodeMover(p) ? '<button class="btn btn-s" onclick="mCalMover(\'' + calId + '\',\'' + p.id + '\')">Mover de dia</button>' : '') +
           '<button class="btn btn-s" onclick="mCalPost(\'' + calId + '\',\'' + data + '\',\'' + p.id + '\')">Trocar material</button>' +
         '<button class="btn btn-s btn-d" onclick="calExcluirPost(\'' + calId + '\',\'' + p.id + '\')">Excluir</button></div></div>' +
       (p.status === 'ajuste' && p.comentario ? '<div class="note" style="background:var(--coral-dim);border-color:rgba(251,113,133,.35);color:#fda4af;white-space:pre-wrap"><b>O cliente pediu:</b> ' + esc(p.comentario) + '</div>' : '') +
@@ -910,10 +911,11 @@ function calSalvaPub(calId, pid){
   calConfirmaPub(calDadosConfirma(cal, p, pr, v), grava, function(){ mCalDia(calId, p.data); });
 }
 /* aviso no grupo das tarefas de social media (api/_publicacao-social.js); falhar não desfaz o agendamento */
-function calAvisaAgendado(calId, pid){
+function calAvisaAgendado(calId, pid, antes){   /* antes = { data, horario } quando o post foi movido de dia */
   if(MEM || !AUTH || !AUTH.currentUser) return;
   AUTH.currentUser.getIdToken().then(function(tk){
-    return fetch('/api/tarefas?acao=agendado&quadro=social&cal=' + encodeURIComponent(calId) + '&post=' + encodeURIComponent(pid), { method: 'POST', headers: { Authorization: 'Bearer ' + tk } });
+    return fetch('/api/tarefas?acao=agendado&quadro=social&cal=' + encodeURIComponent(calId) + '&post=' + encodeURIComponent(pid) +
+      (antes ? '&de=' + encodeURIComponent(antes.data || '') + '&hde=' + encodeURIComponent(antes.horario || '') : ''), { method: 'POST', headers: { Authorization: 'Bearer ' + tk } });
   }).then(function(r){ return r.json().catch(function(){ return {}; }); })
     .then(function(j){ if(j && j.aviso) toast(j.aviso, 'err'); else if(j && j.ok === false && j.erro) toast('Agendado, mas o aviso no grupo falhou: ' + j.erro, 'err'); }, function(){});
 }
@@ -985,6 +987,108 @@ function calSalvaEtiqueta(calId, pid){
   calUpd('calendarios/' + calId + '/posts/' + pid, { etiqueta: v || null }).then(function(){
     toast(v ? 'Etiqueta salva' : 'Etiqueta removida', 'ok'); mCalDia(calId, p.data); render();
   }, function(e){ toast((e && e.message) || 'Falhou ao salvar', 'err'); });
+}
+/* ---------- mover o post para outro dia ----------
+   Para toda a equipe com acesso ao calendário. O post leva legenda, etiqueta, aprovação e
+   agendamento. Post publicado (ou publicando) não muda de dia. Se o dia escolhido já tem post:
+   manter os dois, trocar de lugar ou substituir (exclui o post que estava lá).
+   Post agendado: o novo dia e horário têm que estar no futuro (senão seria publicado na hora)
+   e o grupo da social media recebe "Post reagendado". Cada mudança fica em posts/{id}/movimentos. */
+function calPodeMover(p){ var st = (p.publicacao || {}).status; return st !== 'publicado' && st !== 'publicando'; }
+function calAgendado(p){ return (p.publicar || {}).modo === 'auto'; }
+function calQuando(data, hor){ return new Date(data + 'T' + hor + ':00-03:00'); }
+function calPostResumo(p){
+  var st = CAL_ST[p.status || 'pendente'] || CAL_ST.pendente;
+  return '<div class="flx" style="gap:10px;align-items:center;flex-wrap:nowrap;margin:6px 0"><div class="cal-t" style="width:56px;flex-shrink:0;display:block">' + calMiniatura(p) + '</div>' +
+    '<div style="min-width:0"><div><b>' + CAL_TIPOS[p.tipo].n + '</b> <span class="pill ' + st.pill + '">' + st.n + '</span></div>' +
+    '<div class="sub" style="margin:2px 0 0">' + dLabel(p.data) + (calAgendado(p) ? ' · agendado às ' + esc(p.publicar.horario || '') : '') +
+      ((p.publicacao || {}).status === 'publicado' ? ' · já publicado' : '') + (p.etiqueta ? ' · ' + esc(p.etiqueta) : '') + '</div></div></div>';
+}
+function mCalMover(calId, pid){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  if(!calPodeMover(p)) return toast('Post já publicado não muda de dia', 'err');
+  var ag = calAgendado(p), hor = (p.publicar || {}).horario || '10:00';
+  modal('Mover para outro dia',
+    calPostResumo(p) +
+    '<div class="fr mt12" style="grid-template-columns:' + (ag ? '1fr 1fr' : '1fr') + '"><div class="fg"><label class="fl">Novo dia</label><input type="date" class="fi" id="k_mv_d" min="' + cal.inicio + '" max="' + cal.fim + '" value="' + p.data + '"></div>' +
+      (ag ? '<div class="fg"><label class="fl">Horário da publicação</label><input type="time" class="fi" id="k_mv_h" value="' + esc(hor) + '"></div>' : '') + '</div>' +
+    '<div class="hint">Só dentro do período do calendário (' + dLabel(cal.inicio) + ' a ' + dLabel(cal.fim) + '). A legenda, a etiqueta' +
+      (p.status === 'aprovado' ? ', a aprovação do cliente' : '') + (ag ? ' e o agendamento' : '') + ' vão junto.</div>',
+    '<button class="btn" onclick="mCalDia(\'' + calId + '\',\'' + p.data + '\')">Voltar</button><button class="btn btn-p" onclick="calMoverConfere(\'' + calId + '\',\'' + pid + '\')">Mover</button>');
+}
+/* post agendado que, trocado de lugar, cairia num horário que já passou */
+function calTrocaProblema(paraData, outros){
+  var limite = new Date(Date.now() + 60000), ruim = outros.filter(function(x){ return calAgendado(x) && calQuando(paraData, x.publicar.horario || '00:00') <= limite; })[0];
+  return ruim ? 'O ' + CAL_TIPOS[ruim.tipo].n.toLowerCase() + ' de ' + dLabel(ruim.data) + ' está agendado para ' + esc(ruim.publicar.horario) + ' e em ' + dLabel(paraData) + ' esse horário já passou (seria publicado na hora). Mude o horário dele antes.' : '';
+}
+function calMoverConfere(calId, pid){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var d = ($('k_mv_d') || {}).value || '', h = $('k_mv_h') ? $('k_mv_h').value : null, ag = calAgendado(p);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast('Escolha o dia', 'err');
+  if(d < cal.inicio || d > cal.fim) return toast('Escolha um dia dentro do período do calendário (' + dLabel(cal.inicio) + ' a ' + dLabel(cal.fim) + ')', 'err');
+  if(ag && !/^\d{2}:\d{2}$/.test(String(h || ''))) return toast('Escolha o horário', 'err');
+  if(d === p.data && (!ag || h === p.publicar.horario)) return toast('Escolha um dia diferente', 'err');
+  if(ag && calQuando(d, h) <= new Date(Date.now() + 60000)) return toast('Esse dia e horário já passaram: o post seria publicado na hora. Escolha um horário que ainda não chegou.', 'err');
+  var outros = d === p.data ? [] : calPosts(cal).filter(function(x){ return x.data === d && x.id !== pid; });
+  if(!outros.length) return calMoverExecuta(calId, pid, d, h, 'mover', []);
+  CAL.mover = { calId: calId, pid: pid, d: d, h: h, outros: outros.map(function(x){ return x.id; }) };
+  var publicados = outros.filter(function(x){ return !calPodeMover(x); }).length, prob = publicados ? '' : calTrocaProblema(p.data, outros);
+  var um = outros.length === 1, oDe = um ? 'o post de ' + dLabel(d) : 'os ' + outros.length + ' posts de ' + dLabel(d);
+  function opcao(op, titulo, texto, bloqueio, perigo){
+    return '<div class="cal-post" style="margin-bottom:8px' + (bloqueio ? ';opacity:.55' : '') + '"><div class="flx sp" style="gap:10px;flex-wrap:nowrap"><div style="min-width:0"><b>' + titulo + '</b><div class="sub" style="margin:2px 0 0">' + (bloqueio || texto) + '</div></div>' +
+      '<button class="btn btn-s' + (perigo ? ' btn-d' : ' btn-p') + '"' + (bloqueio ? ' disabled' : ' onclick="calMoverOpcao(\'' + op + '\')"') + '>Escolher</button></div></div>';
+  }
+  modal('O dia ' + dLabel(d) + ' já tem post',
+    '<div class="hint" style="margin-top:0">Você está movendo:</div>' + calPostResumo(p) +
+    '<div class="hint mt12">Já está em ' + dLabel(d) + ':</div>' + outros.map(calPostResumo).join('') +
+    '<div class="fl mt18">O que fazer?</div>' +
+    opcao('manter', 'Manter ' + (um ? 'os dois' : 'todos') + ' no mesmo dia', 'Este post vai para ' + dLabel(d) + ' e ' + oDe + ' continua' + (um ? '' : 'm') + ' lá.') +
+    opcao('troca', 'Trocar de lugar', 'Este post vai para ' + dLabel(d) + ' e ' + oDe + ' vem para ' + dLabel(p.data) + '.',
+      publicados ? 'Não dá para trocar: post já publicado não muda de dia.' : prob) +
+    opcao('substituir', 'Substituir (excluir ' + (um ? 'o post' : 'os posts') + ' de ' + dLabel(d) + ')', 'Exclui ' + oDe + ' (o material é apagado e o cliente deixa de ver) e coloca este no lugar.',
+      publicados ? 'Não dá para excluir: post já publicado fica no calendário como registro.' : '', true),
+    '<button class="btn" onclick="mCalMover(\'' + calId + '\',\'' + pid + '\')">Voltar</button>');
+}
+function calMoverOpcao(op){
+  var m = CAL.mover; if(!m) return;
+  if(op === 'substituir' && !confirm('Excluir ' + (m.outros.length === 1 ? 'o post' : 'os ' + m.outros.length + ' posts') + ' de ' + dLabel(m.d) + ' e colocar este no lugar?\n\nO material excluído é apagado e não volta.')) return;
+  CAL.mover = null;
+  calMoverExecuta(m.calId, m.pid, m.d, m.h, op, op === 'manter' ? [] : m.outros);
+}
+function calMoverExecuta(calId, pid, d, h, op, outrosIds){
+  var cal = CAL.c[calId], p = cal && (cal.posts || {})[pid]; if(!p) return;
+  var de = p.data, hde = (p.publicar || {}).horario || '', agora = new Date().toISOString(), mud = {}, locais = [];
+  var como = op === 'troca' ? 'troca' : (op === 'substituir' ? 'substituiu' : 'mover');
+  function mov(post, para, novaHora){
+    var b = 'posts/' + post.id + '/', k = uid(), reg = { de: post.data, para: para, por: EMAIL || '', em: agora, como: como };
+    mud[b + 'data'] = para;
+    mud[b + 'movimentos/' + k] = reg;
+    var limpaErro = calAgendado(post) && (post.publicacao || {}).status === 'erro';
+    if(calAgendado(post)){
+      if(novaHora) mud[b + 'publicar/horario'] = novaHora;
+      mud[b + 'publicar/avisoSemAprovacao'] = null;   /* aviso de "cliente não aprovou" vale de novo no novo dia */
+      if(limpaErro) mud[b + 'publicacao'] = null;     /* reagendado: tenta de novo no novo dia */
+    }
+    locais.push(function(){
+      post.data = para; (post.movimentos = post.movimentos || {})[k] = reg;
+      if(calAgendado(post)){ if(novaHora) post.publicar.horario = novaHora; delete post.publicar.avisoSemAprovacao; if(limpaErro) post.publicacao = null; }
+    });
+  }
+  mov(p, d, h);
+  var trocados = [], excluidos = [];
+  (outrosIds || []).forEach(function(id){
+    var o = cal.posts[id]; if(!o || !calPodeMover(o)) return;
+    if(op === 'troca'){ trocados.push({ post: o, hde: (o.publicar || {}).horario || '' }); mov(o, de); }
+    else if(op === 'substituir'){ mud['posts/' + id] = null; excluidos.push(o); }
+  });
+  calUpd('calendarios/' + calId, mud).then(function(){
+    locais.forEach(function(f){ f(); });
+    excluidos.forEach(function(o){ calApagaArquivos(o.midias); delete cal.posts[o.id]; });
+    if(calAgendado(p)) calAvisaAgendado(calId, pid, { data: de, horario: hde });
+    trocados.forEach(function(t){ if(calAgendado(t.post)) calAvisaAgendado(calId, t.post.id, { data: d, horario: t.hde }); });
+    toast(op === 'troca' ? 'Posts trocados de lugar' : (op === 'substituir' ? 'Post movido para ' + dLabel(d) + ' (o anterior foi excluído)' : 'Post movido para ' + dLabel(d)), 'ok');
+    mCalDia(calId, d); render();
+  }, function(e){ toast((e && e.message) || 'Falhou ao mover', 'err'); });
 }
 function calExcluirPost(calId, pid){
   var cal = CAL.c[calId], p = (cal.posts || {})[pid];

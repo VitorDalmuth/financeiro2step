@@ -70,16 +70,19 @@ async function nomeUsuario(email){
 function redes(pr){ return [pr.instagram !== false ? 'Instagram' : '', pr.facebook ? 'Facebook' : ''].filter(Boolean).join(' e '); }
 
 /* ---------- post agendado (chamado pela tela do calendário depois de salvar) ---------- */
-async function avisaAgendado(calId, postId, email){
+/* antes = { data, horario } quando o post agendado foi movido de dia (calendário › Mover para outro dia) */
+async function avisaAgendado(calId, postId, email, antes){
   var x = await lePost(calId, postId), p = x.post, pr = p.publicar || {};
   if(pr.modo !== 'auto') throw erro('Esse post não está agendado', 400);
   var dest = await destinoSocial();
   if(!dest) return { ok: true, avisou: false };
   var quem = await nomeUsuario(email);
-  var txt = '📅 *Post agendado*\n\n*' + x.cliente + '*\n' + nomeTipo(p.tipo) + ' · ' + dataBR(p.data) + ' às ' + (pr.horario || '') + '\n' +
+  var movido = antes && /^\d{4}-\d{2}-\d{2}$/.test(String(antes.data || '')) && (antes.data !== p.data || (antes.horario && antes.horario !== pr.horario));
+  var txt = '📅 *Post ' + (movido ? 'reagendado' : 'agendado') + '*\n\n*' + x.cliente + '*\n' + nomeTipo(p.tipo) + ' · ' + dataBR(p.data) + ' às ' + (pr.horario || '') + '\n' +
+    (movido ? 'Antes: ' + dataBR(antes.data) + (/^\d{2}:\d{2}$/.test(String(antes.horario || '')) ? ' às ' + antes.horario : '') + '\n' : '') +
     (redes(pr) ? redes(pr) + '\n' : '') +
     (p.status !== 'aprovado' ? 'Publica depois que o cliente aprovar.\n' : '') +
-    (quem ? '\nAgendado por ' + quem : '');
+    (quem ? '\n' + (movido ? 'Reagendado' : 'Agendado') + ' por ' + quem : '');
   try{ await meta.enviaWhats(txt, dest); return { ok: true, avisou: true }; }
   catch(e){ return { ok: true, avisou: false, aviso: 'Agendado, mas o aviso no grupo não foi enviado: ' + e.message }; }
 }

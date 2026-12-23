@@ -51,7 +51,7 @@ module.exports = async function(req, res){
     }
     if(acao === 'agendado'){
       var ua2 = await meta.exigeUsuario(req);
-      return res.status(200).json(await pubSocial.avisaAgendado(String(q.cal || ''), String(q.post || ''), ua2.email));
+      return res.status(200).json(await pubSocial.avisaAgendado(String(q.cal || ''), String(q.post || ''), ua2.email, q.de ? { data: String(q.de), horario: String(q.hde || '') } : null));
     }
     if(acao === 'teste'){
       await meta.exigeUsuario(req, true);

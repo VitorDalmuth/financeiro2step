@@ -95,22 +95,57 @@ async function carrega(data, Q){
   return base;
 }
 function doDia(data, base, Q){ return tarefasDoDia(data, base, Q.rotinas); }
+/* social: tarefa pendente cujo post do dia já está agendado no calendário ganha t.agendado
+   ({ horario, aprovado, erro }) e a mensagem mostra "📅 agendado DD/MM às HH:MM" ao lado.
+   Mesma regra do selo "Agendado" do painel (tarefas.js › tarAgendados). Se der erro, a mensagem sai sem isso. */
+async function marcaAgendados(data, ts, Q){
+  if(!Q.rotinas || !ts.length) return ts;
+  try{
+    var nota = require('./_publicacao-social')._nota;
+    var cals = (await ref('calendarios').once('value')).val() || {}, posts = [], usadas = {};
+    Object.keys(cals).forEach(function(cid){
+      var cal = cals[cid]; if(!cal || cal.arquivosApagados) return;
+      if(cal.inicio && data < cal.inicio || cal.fim && data > cal.fim) return;
+      var ps = cal.posts || {};
+      Object.keys(ps).forEach(function(pid){
+        var p = ps[pid]; if(!p || p.data !== data || (p.publicar || {}).modo !== 'auto') return;
+        var st = (p.publicacao || {}).status; if(st === 'publicado') return;
+        posts.push({ clienteId: cal.clienteId, tipo: p.tipo, horario: String(p.publicar.horario || ''), aprovado: p.status === 'aprovado', erro: st === 'erro' });
+      });
+    });
+    posts.sort(function(a, b){ return a.horario.localeCompare(b.horario); });
+    posts.forEach(function(p){
+      var melhor = null, mn = 0;
+      ts.forEach(function(t){
+        if(t.feita || usadas[t.chave] || t.clienteId !== p.clienteId) return;
+        var n = nota(t.titulo, p.tipo); if(n > mn){ mn = n; melhor = t; }
+      });
+      if(melhor){ usadas[melhor.chave] = 1; melhor.agendado = p; }
+    });
+  }catch(e){ console.error('[tarefas] posts agendados:', e.message); }
+  return ts;
+}
+function notaAgendado(t, data){
+  var a = t.agendado; if(!a) return '';
+  return ' — ' + (a.erro ? '⚠️ agendado ' + dataBR(data) + ' às ' + a.horario + ', mas falhou ao publicar'
+    : '📅 agendado ' + dataBR(data) + ' às ' + a.horario + (a.aprovado ? '' : ' (aguardando aprovação do cliente)'));
+}
 
 /* ---------- mensagens ---------- */
-function lista(ts){
+function lista(ts, data){
   var grupos = {}, ordem = [];
   ts.forEach(function(t){ if(!grupos[t.cliente]){ grupos[t.cliente] = []; ordem.push(t.cliente); } grupos[t.cliente].push(t); });
-  return ordem.map(function(c){ return '*' + c + '*\n' + grupos[c].map(function(t){ return '• ' + t.titulo; }).join('\n'); }).join('\n\n');
+  return ordem.map(function(c){ return '*' + c + '*\n' + grupos[c].map(function(t){ return '• ' + t.titulo + (data ? notaAgendado(t, data) : ''); }).join('\n'); }).join('\n\n');
 }
 function quando(data){ return SEM[new Date(data + 'T12:00:00Z').getUTCDay()] + ', ' + dataBR(data); }
 function msgResumo(Q, data, ts, url){
   return '☀️ *Bom dia! ' + Q.nome + '* (' + quando(data) + ')\n\n' +
-    lista(ts) + '\n\n' + ts.length + ' tarefa' + (ts.length > 1 ? 's' : '') + '. Marque cada uma como feita no painel' + (url ? ': ' + url : '.');
+    lista(ts, data) + '\n\n' + ts.length + ' tarefa' + (ts.length > 1 ? 's' : '') + '. Marque cada uma como feita no painel' + (url ? ': ' + url : '.');
 }
 function msgPendentes(Q, data, ts, pend, url){
   var hoje = data === hojeSP();
   return '⏰ *' + (hoje ? Q.nome.replace('de hoje', 'pendentes de hoje') : Q.nome.replace(' de hoje', '') + ' pendentes (' + quando(data) + ')') + '* (' +
-    (ts.length - pend.length) + ' de ' + ts.length + ' feitas)\n\n' + lista(pend) + (url ? '\n\nPainel: ' + url : '');
+    (ts.length - pend.length) + ' de ' + ts.length + ' feitas)\n\n' + lista(pend, data) + (url ? '\n\nPainel: ' + url : '');
 }
 function msgTudoFeito(data, ts){
   return '🎉 *Todas as tarefas ' + (data === hojeSP() ? 'de hoje' : 'de ' + quando(data)) + ' foram concluídas!* (' + ts.length + ' de ' + ts.length + ')';
@@ -149,7 +184,7 @@ async function enviaAgora(q, data, url){
   var base = await carrega(data, Q), cfg = base.config, dest = destinoDe(cfg);
   if(!cfg.ligado) throw erro('O envio no WhatsApp está desligado na configuração', 400);
   if(!dest) throw erro(Q.vazio, 400);
-  var ts = doDia(data, base, Q), pend = ts.filter(function(t){ return !t.feita; });
+  var ts = await marcaAgendados(data, doDia(data, base, Q), Q), pend = ts.filter(function(t){ return !t.feita; });
   if(!ts.length) throw erro('Não há tarefas nesse dia', 400);
   await meta.enviaWhats(pend.length ? msgPendentes(Q, data, ts, pend, url) : msgTudoFeito(data, ts), dest);
   return { ok: true, pendentes: pend.length, total: ts.length };
@@ -169,6 +204,7 @@ async function rodadaQuadro(Q, url){
   if(h < hResumo) return { motivo: 'antes do resumo' };
 
   var base = await carrega(hoje, Q), env = base.envios, ts = doDia(hoje, base, Q);
+  if(!env.resumo || lemb.some(function(x){ return h >= x && !env['l' + x]; })) await marcaAgendados(hoje, ts, Q);
   var envRef = ref(Q.raiz + '/envios/' + hoje), agora = new Date().toISOString(), marcar = {};
   /* lembretes que já passaram contam como feitos junto com o resumo atrasado */
   function passados(){ lemb.forEach(function(x){ if(h >= x) marcar['l' + x] = agora; }); }
@@ -205,6 +241,7 @@ async function teste(q){
 
 module.exports = {
   tarefasDoDia: tarefasDoDia, marca: marca, enviaAgora: enviaAgora, rodada: rodada, teste: teste, PADRAO: PADRAO,
+  msgResumo: msgResumo, msgPendentes: msgPendentes, marcaAgendados: marcaAgendados,
   /* usados por _tarefas-grupo.js */
   QUADROS: QUADROS, hojeSP: hojeSP, dow: dow, dataBR: dataBR, quando: quando
 };
